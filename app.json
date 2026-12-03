@@ -2,7 +2,7 @@
   "expo": {
     "name": "Budgetize",
     "slug": "budgetize",
-    "version": "1.0.17",
+    "version": "1.0.18",
     "orientation": "portrait",
     "icon": "./assets/app-icons/ios-icon.png",
     "scheme": "com.budgetize.app",
@@ -42,7 +42,7 @@
       "softwareKeyboardLayoutMode": "pan",
       "package": "com.budgetize.app",
       "googleServicesFile": "./google-services.json",
-      "versionCode": 59
+      "versionCode": 61
     },
     "web": {
       "output": "static",
@@ -128,6 +128,12 @@
             "image/*"
           ]
         }
+      ],
+      [
+        "@react-native-google-signin/google-signin",
+        {
+          "iosUrlScheme": "com.googleusercontent.apps.992503429521-t5lvig90604vitb0tbk9es2bsm6puvrv"
+        }
       ]
     ],
     "experiments": {
@@ -139,7 +145,8 @@
       "eas": {
         "projectId": "2b25d1c5-c3e0-4c9a-b902-31bd8c8f2dae"
       },
-      "googleClientId": "992503429521-t5lvig90604vitb0tbk9es2bsm6puvrv.apps.googleusercontent.com"
+      "googleClientId": "992503429521-t5lvig90604vitb0tbk9es2bsm6puvrv.apps.googleusercontent.com",
+      "googleDriveIosClientId": "992503429521-t5lvig90604vitb0tbk9es2bsm6puvrv.apps.googleusercontent.com"
     },
     "owner": "abrarhasanprogrammer",
     "runtimeVersion": {

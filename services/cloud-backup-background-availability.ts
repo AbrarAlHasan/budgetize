@@ -1,6 +1,7 @@
 import * as BackgroundTask from 'expo-background-task';
 import { Platform } from 'react-native';
 import { reportAutoBackupFailure } from '@/utils/auto-backup-sentry';
+import { logWarn } from '@/utils/logger';
 
 export type CloudBackupBackgroundUnavailableReason =
   | 'restricted'
@@ -38,11 +39,9 @@ export async function getCloudBackupBackgroundAvailability(): Promise<CloudBacku
       const platformKey = Platform.OS === 'ios' || Platform.OS === 'android' ? Platform.OS : 'default';
       const message = RESTRICTED_MESSAGES[platformKey];
 
-      reportAutoBackupFailure('Background task API restricted on device', {
-        phase: 'availability_check',
-        skippedReason: 'background_restricted',
-        platform: Platform.OS,
-      });
+      // An expected device state (always the case on the iOS Simulator), not a
+      // failure: keep it out of error reporting.
+      logWarn('Background tasks are restricted on this device');
 
       return {
         available: false,

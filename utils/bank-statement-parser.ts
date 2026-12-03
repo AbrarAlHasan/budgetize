@@ -177,7 +177,7 @@ class HDFCBankParser implements BankFormatParser {
           continue;
         }
         // Otherwise, it's likely the end of transactions
-        log(`Reached end of transactions at row ${i} (found: "${firstCell}")`);
+        log(`Reached end of transactions at row ${i}`);
         break; // End of transactions
       }
 
@@ -211,11 +211,9 @@ class HDFCBankParser implements BankFormatParser {
         // If it's UPI, leave note empty (ignore it as it's generic)
       }
 
-      log(`Row ${i} - Date: "${dateStr}", Narration: "${narrationRaw}", Note: "${note}", Withdrawal: "${withdrawalStr}", Deposit: "${depositStr}"`);
-
       // Skip if no date or invalid date format
       if (!dateStr || dateStr === 'Date' || dateStr.match(/^[*\-]+$/)) {
-        log(`Row ${i} skipped: invalid date "${dateStr}"`);
+        log(`Row ${i} skipped: invalid date`);
         continue;
       }
 
@@ -229,19 +227,17 @@ class HDFCBankParser implements BankFormatParser {
           transactionDate = parse(dateStr, 'dd/MM/yyyy', new Date());
         }
         if (isNaN(transactionDate.getTime())) {
-          logError('Invalid date format:', dateStr);
+          logError(`Row ${i} skipped: invalid date format`);
           continue;
         }
       } catch (error) {
-        logError('Error parsing date:', dateStr, error);
+        logError(`Row ${i} skipped: date could not be parsed`);
         continue;
       }
 
       // Determine transaction type and amount
       const withdrawal = parseFloat(withdrawalStr.replace(/,/g, '')) || 0;
       const deposit = parseFloat(depositStr.replace(/,/g, '')) || 0;
-
-      log(`Row ${i} - Parsed amounts - Withdrawal: ${withdrawal}, Deposit: ${deposit}`);
 
       if (withdrawal === 0 && deposit === 0) {
         log(`Row ${i} skipped: no amount found`);
@@ -250,8 +246,6 @@ class HDFCBankParser implements BankFormatParser {
 
       const amount = withdrawal > 0 ? withdrawal : deposit;
       const type = withdrawal > 0 ? 'expense' : 'income';
-
-      log(`Row ${i} - Creating transaction: ${type}, amount: ${amount}, date: ${dateStr}`);
 
       // Format date as YYYY-MM-DD (use format instead of toISOString to avoid UTC conversion issues)
       const formattedDate = format(transactionDate, 'yyyy-MM-dd');
@@ -322,7 +316,7 @@ async function processBankStatement(
   bank: SupportedBank
 ): Promise<BankStatementParseResult> {
   try {
-    log('Parsing bank statement file:', fileUri);
+    log('Parsing bank statement file');
 
     // Read file
     const fileExtension = fileUri.split('.').pop()?.toLowerCase();
@@ -390,7 +384,7 @@ async function processBankStatement(
 
       if (hasDate && (hasNarration || hasWithdrawal || hasDeposit)) {
         headerRowIndex = i;
-        log(`Found header row at index ${i}:`, row);
+        log(`Found header row at index ${i}`);
 
         // Find column indices
         for (let j = 0; j < row.length; j++) {
@@ -414,7 +408,7 @@ async function processBankStatement(
     }
 
     if (headerRowIndex === -1) {
-      logError('Could not find header row. First 10 rows:', rawData.slice(0, 10));
+      logError(`Could not find header row in ${rawData.length} rows`);
       throw new Error(
         'Could not find transaction header row in the file. Please ensure the file is a valid bank statement.'
       );

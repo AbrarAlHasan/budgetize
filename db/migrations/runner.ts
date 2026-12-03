@@ -7,6 +7,7 @@ import { addExchangesTable } from "./007_add_exchanges_table";
 import { addExchangeInstallmentsTable } from "./008_add_exchange_installments";
 import { addExchangeRemindersTable } from "./009_add_exchange_reminders";
 import { addUpiPreferences } from "./010_add_upi_preferences";
+import { addOpeningBalanceToAccounts } from "./011_add_opening_balance_to_accounts";
 
 const INITIAL_SCHEMA_SQL = `
 -- Accounts table
@@ -437,6 +438,26 @@ CREATE INDEX IF NOT EXISTS idx_transactions_type_date ON transactions(type, date
       );
     } catch (error) {
       logError("Error applying migration 010_add_upi_preferences:", error);
+      throw error;
+    }
+  }
+
+  // Run migration 11 (add opening balance to accounts)
+  if (!appliedVersions.has(11)) {
+    try {
+      await addOpeningBalanceToAccounts(db);
+
+      await db.runAsync(
+        "INSERT OR IGNORE INTO schema_migrations (version, name) VALUES (?, ?)",
+        [11, "011_add_opening_balance_to_accounts"],
+      );
+
+      log("Migration 011_add_opening_balance_to_accounts applied successfully");
+    } catch (error) {
+      logError(
+        "Error applying migration 011_add_opening_balance_to_accounts:",
+        error,
+      );
       throw error;
     }
   }

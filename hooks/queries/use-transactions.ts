@@ -330,7 +330,6 @@ export function useCreateTransaction() {
         // Account queries
         queryClient.invalidateQueries({ queryKey: ['account-balances'] }),
         queryClient.invalidateQueries({ queryKey: ['accountMonthlyData'] }),
-        queryClient.invalidateQueries({ queryKey: ['account-latest-transactions'] }),
       ]);
 
       // Sync widget data (non-blocking, errors are logged but don't fail the mutation)
@@ -362,7 +361,6 @@ export function useUpdateTransaction() {
         // Account queries
         queryClient.invalidateQueries({ queryKey: ['account-balances'] }),
         queryClient.invalidateQueries({ queryKey: ['accountMonthlyData'] }),
-        queryClient.invalidateQueries({ queryKey: ['account-latest-transactions'] }),
       ]);
 
       // Sync widget data (non-blocking, errors are logged but don't fail the mutation)
@@ -393,7 +391,6 @@ export function useDeleteTransaction() {
         // Account queries
         queryClient.invalidateQueries({ queryKey: ['account-balances'] }),
         queryClient.invalidateQueries({ queryKey: ['accountMonthlyData'] }),
-        queryClient.invalidateQueries({ queryKey: ['account-latest-transactions'] }),
       ]);
 
       // Sync widget data (non-blocking, errors are logged but don't fail the mutation)

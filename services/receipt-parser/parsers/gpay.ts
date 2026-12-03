@@ -184,7 +184,7 @@ function extractAmount(lines: string[]): number | undefined {
       extractAmountFromLine(trimmed) ?? parseStandaloneNumber(trimmed);
     if (amount !== undefined) {
       logInfo(
-        `[GPayParser] amount via hero amount-only match: ${amount} ("${line.trim()}")`,
+        "[GPayParser] amount via hero amount-only match",
       );
       return amount;
     }
@@ -196,7 +196,7 @@ function extractAmount(lines: string[]): number | undefined {
     const amount = extractAmountFromLine(line);
     if (amount !== undefined) {
       logInfo(
-        `[GPayParser] amount via Payment-of match: ${amount} ("${line.trim()}")`,
+        "[GPayParser] amount via Payment-of match",
       );
       return amount;
     }
@@ -208,7 +208,7 @@ function extractAmount(lines: string[]): number | undefined {
       const amount = extractAmountFromLine(line);
       if (amount !== undefined) {
         logInfo(
-          `[GPayParser] amount via currency match: ${amount} ("${line.trim()}")`,
+          "[GPayParser] amount via currency match",
         );
         return amount;
       }
@@ -225,7 +225,7 @@ function extractAmount(lines: string[]): number | undefined {
       const nextVal = parseStandaloneNumber(lines[i + 1]);
       if (nextVal !== undefined) {
         logInfo(
-          `[GPayParser] amount via two-line match: ${nextVal} ("${current}" + "${lines[i + 1].trim()}")`,
+          "[GPayParser] amount via two-line match",
         );
         return nextVal;
       }
@@ -240,7 +240,7 @@ function extractAmount(lines: string[]): number | undefined {
       const val = parseStandaloneNumber(trimmed);
       if (val !== undefined) {
         logInfo(
-          `[GPayParser] amount via post-Completed match: ${val} ("${trimmed}")`,
+          "[GPayParser] amount via post-Completed match",
         );
         return val;
       }
@@ -551,7 +551,7 @@ export const gpayParser: ReceiptParser = {
     }
 
     logInfo(
-      `[GPayParser] parsed result: amount=${result.amount}, date=${result.date}, note=${result.note}, mode=${result.paymentMode}`,
+      `[GPayParser] parsed result: hasAmount=${result.amount != null}, hasDate=${result.date != null}, hasNote=${result.note != null}, hasMode=${result.paymentMode != null}`,
     );
 
     return result;

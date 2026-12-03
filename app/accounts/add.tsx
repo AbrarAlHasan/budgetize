@@ -9,6 +9,10 @@ import {
 } from "@/hooks/queries/use-accounts";
 import { useMarkInteractive } from "@/hooks/use-mark-interactive";
 import { useSettingsStore } from "@/store/settings-store";
+import {
+  openingBalanceText,
+  parseOpeningBalance,
+} from "@/utils/account-balance";
 import { getCurrencySymbol } from "@/utils/currencies";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "expo-router/react-navigation";
@@ -50,6 +54,7 @@ export default function AddAccountScreen() {
   const nameInputRef = useRef<TextInput>(null);
   const bankNameInputRef = useRef<TextInput>(null);
   const creditLimitInputRef = useRef<TextInput>(null);
+  const openingBalanceInputRef = useRef<TextInput>(null);
   const billingStartDateRef = useRef<DatePickerRef>(null);
   const billingEndDateRef = useRef<DatePickerRef>(null);
   const paymentDueDateRef = useRef<DatePickerRef>(null);
@@ -58,6 +63,7 @@ export default function AddAccountScreen() {
   const [type, setType] = useState<AccountType>("debit");
   const [bankName, setBankName] = useState("");
   const [creditLimit, setCreditLimit] = useState("");
+  const [openingBalance, setOpeningBalance] = useState("");
   const [billingStartDate, setBillingStartDate] = useState<Date | null>(null);
   const [billingEndDate, setBillingEndDate] = useState<Date | null>(null);
   const [paymentDueDate, setPaymentDueDate] = useState<Date | null>(null);
@@ -73,6 +79,9 @@ export default function AddAccountScreen() {
       setType(account.type);
       setBankName(account.bank_name || "");
       setCreditLimit(account.credit_limit?.toString() || "");
+      setOpeningBalance(
+        openingBalanceText(account.opening_balance, account.type)
+      );
       setBillingStartDate(
         account.billing_start_date ? parseISO(account.billing_start_date) : null
       );
@@ -137,6 +146,7 @@ export default function AddAccountScreen() {
     nameInputRef.current?.blur();
     bankNameInputRef.current?.blur();
     creditLimitInputRef.current?.blur();
+    openingBalanceInputRef.current?.blur();
   };
 
   const handleCreditLimitChange = (text: string) => {
@@ -146,6 +156,18 @@ export default function AddAccountScreen() {
       setCreditLimit(text);
     }
   };
+
+  const handleOpeningBalanceChange = (text: string) => {
+    // Same as the credit limit, but a leading minus is allowed
+    if (/^-?\d*\.?\d*$/.test(text)) {
+      setOpeningBalance(text);
+    }
+  };
+
+  // The field is hidden without income tracking, so leave the saved value alone
+  const openingBalanceInput = settings.incomeCalculationEnabled
+    ? { opening_balance: parseOpeningBalance(openingBalance, type) }
+    : {};
 
   const handleSave = async () => {
     if (!name.trim()) {
@@ -161,6 +183,7 @@ export default function AddAccountScreen() {
           type,
           bank_name: bankName.trim() || null,
           credit_limit: creditLimit ? parseFloat(creditLimit) : null,
+          ...openingBalanceInput,
           billing_start_date: billingStartDate?.toISOString() || null,
           billing_end_date: billingEndDate?.toISOString() || null,
           payment_due_date: paymentDueDate?.toISOString() || null,
@@ -172,6 +195,7 @@ export default function AddAccountScreen() {
           type,
           bank_name: bankName.trim() || null,
           credit_limit: creditLimit ? parseFloat(creditLimit) : null,
+          ...openingBalanceInput,
           billing_start_date: billingStartDate?.toISOString() || null,
           billing_end_date: billingEndDate?.toISOString() || null,
           payment_due_date: paymentDueDate?.toISOString() || null,
@@ -453,6 +477,55 @@ export default function AddAccountScreen() {
                     </View>
                   </View>
                 </TouchableWithoutFeedback>
+
+                {/* Opening Balance - balances need income tracking */}
+                {settings.incomeCalculationEnabled && (
+                  <TouchableWithoutFeedback onPress={handleBlurInput}>
+                    <View
+                      className={`flex-row items-center py-4 ${
+                        type === "credit"
+                          ? "border-b border-gray-100 dark:border-gray-800"
+                          : ""
+                      }`}
+                    >
+                      <View className="w-12 h-12 rounded-xl bg-emerald-100 dark:bg-emerald-900/30 items-center justify-center mr-3">
+                        <Ionicons name="wallet" size={24} color="#10B981" />
+                      </View>
+                      <View className="flex-1">
+                        <Text className="text-xs text-gray-500 dark:text-gray-400 mb-1 uppercase tracking-wide">
+                          {type === "credit"
+                            ? "Amount Already Owed (Optional)"
+                            : "Opening Balance (Optional)"}
+                        </Text>
+                        <View className="flex-row items-center">
+                          <Text className="text-gray-400 dark:text-gray-500 text-base font-light mr-1">
+                            {getCurrencySymbol(settings.currency || "INR")}
+                          </Text>
+                          <TextInput
+                            ref={openingBalanceInputRef}
+                            testID="opening-balance-input"
+                            value={openingBalance}
+                            onChangeText={handleOpeningBalanceChange}
+                            placeholder="0.00"
+                            placeholderTextColor="#9CA3AF"
+                            keyboardType={
+                              Platform.OS === "ios"
+                                ? "numbers-and-punctuation"
+                                : "numeric"
+                            }
+                            className="text-base font-semibold text-gray-900 dark:text-gray-100"
+                            style={{ flex: 1, minHeight: 24 }}
+                          />
+                        </View>
+                        <Text className="text-xs text-gray-400 dark:text-gray-500 mt-1">
+                          {type === "credit"
+                            ? "What you owed on this card before the first transaction you add here."
+                            : "Money in this account before the first transaction you add here."}
+                        </Text>
+                      </View>
+                    </View>
+                  </TouchableWithoutFeedback>
+                )}
 
                 {/* Credit Limit - Only for credit cards */}
                 {type === "credit" && (

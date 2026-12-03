@@ -286,11 +286,6 @@ export default function BankImportScreen() {
       return;
     }
 
-    // Log transactions to import
-    console.log('=== BANK IMPORT: Transactions to Import ===');
-    console.log('Total transactions:', transactionsToImport.length);
-    console.log('Transactions data:', JSON.stringify(transactionsToImport, null, 2));
-
     Alert.alert(
       'Confirm Import',
       `Import ${transactionsToImport.length} transaction(s)?`,
@@ -307,7 +302,6 @@ export default function BankImportScreen() {
               // Create transactions in batches
               for (const transaction of transactionsToImport) {
                 if (!transaction.accountId) {
-                  console.log('Skipping transaction (no account):', transaction.id);
                   continue;
                 }
 
@@ -327,34 +321,15 @@ export default function BankImportScreen() {
                         : undefined,
                   };
 
-                  // Log transaction data being sent
-                  console.log('=== Creating Transaction ===');
-                  console.log('Transaction ID:', transaction.id);
-                  console.log('Transaction Data:', JSON.stringify(transactionData, null, 2));
-                  console.log('Original Transaction:', JSON.stringify(transaction, null, 2));
-
                   // Create transaction with tags (repository handles tag_ids)
-                  const created = await createTransaction.mutateAsync(transactionData);
-
-                  // Log created transaction
-                  console.log('=== Transaction Created Successfully ===');
-                  console.log('Created Transaction:', JSON.stringify(created, null, 2));
+                  await createTransaction.mutateAsync(transactionData);
 
                   successCount++;
                 } catch (error) {
-                  console.error('=== Failed to Import Transaction ===');
-                  console.error('Transaction ID:', transaction.id);
-                  console.error('Transaction Data:', JSON.stringify(transaction, null, 2));
-                  console.error('Error:', error);
                   logError('Failed to import transaction:', error);
                   errorCount++;
                 }
               }
-
-              console.log('=== Import Summary ===');
-              console.log('Success Count:', successCount);
-              console.log('Error Count:', errorCount);
-              console.log('Total Processed:', successCount + errorCount);
 
               // Invalidate queries to refresh UI
               await queryClient.invalidateQueries();

@@ -156,6 +156,24 @@ export class ExchangeReminderRepository extends BaseRepository<ExchangeReminder>
     });
   }
 
+  /** Reminders that still need to fire after the given moment. */
+  async findUnsentAfter(isoDateTime: string): Promise<ExchangeReminder[]> {
+    return this.executeQuery<ExchangeReminder>(
+      `SELECT * FROM ${this.tableName}
+       WHERE reminder_date > ? AND is_sent = 0 AND deleted_at IS NULL
+       ORDER BY reminder_date ASC`,
+      [isoDateTime]
+    );
+  }
+
+  /** Records the notification scheduled for a reminder on this phone. */
+  async setNotificationId(id: number, notificationId: string | null): Promise<void> {
+    await this.executeUpdate(
+      `UPDATE ${this.tableName} SET notification_id = ? WHERE id = ?`,
+      [notificationId, id]
+    );
+  }
+
   /**
    * Delete all reminders for an exchange (soft delete)
    */

@@ -148,7 +148,6 @@ export class QueryExecutor {
       const validation = this.validateQuery(sqlQuery);
       if (!validation.valid) {
         logError("❌ [Query Executor] Query validation failed:", validation.error);
-        log("❌ [Query Executor] Invalid query:", sqlQuery);
         return {
           success: false,
           error: validation.error,
@@ -156,7 +155,7 @@ export class QueryExecutor {
         };
       }
 
-      log("📊 [Query Executor] Executing SQL Query:", sqlQuery);
+      log("📊 [Query Executor] Executing SQL query");
       const db = await getDatabase();
 
       // Execute query
@@ -376,7 +375,7 @@ export class QueryExecutor {
       const categoryId = await this.findCategoryIdByName(categoryName);
 
       if (!categoryId) {
-        logError(`❌ [Query Executor] Category "${categoryName}" not found`);
+        logError("❌ [Query Executor] Category not found");
         return {
           success: false,
           error: `Category "${categoryName}" not found`,
@@ -398,11 +397,7 @@ export class QueryExecutor {
         }
       }
 
-      log("📊 [Query Executor] Executing SQL Query (Category + Date Range):", query);
-      log("📊 [Query Executor] Category:", categoryName, "→ ID:", categoryId);
-      if (startDate || endDate) {
-        log("📊 [Query Executor] Date Range:", startDate, "to", endDate);
-      }
+      log("📊 [Query Executor] Executing SQL query (category + date range)");
 
       // Execute query
       const result = await this.executeQuery(query);
@@ -420,8 +415,6 @@ export class QueryExecutor {
           const amount = typeof row.amount === "number" ? row.amount : parseFloat(row.amount) || 0;
           return sum + amount;
         }, 0);
-
-        log("💰 [Query Executor] Calculated sum:", total);
 
         return {
           success: true,

@@ -51,14 +51,11 @@ export function useImageTransactionExtractor(): UseImageTransactionExtractorRetu
 
   const runExtraction = useCallback(
     async (imageUri: string): Promise<ExtractionResult | null> => {
-      logInfo(`[ImageExtractor] running OCR on: ${imageUri}`);
+      logInfo("[ImageExtractor] running OCR");
 
       // 1. OCR
       const ocrLines = await extractTextFromImage(imageUri);
       logInfo(`[ImageExtractor] OCR returned ${ocrLines.length} lines`);
-      logInfo(
-        `[ImageExtractor] OCR raw lines:\n${ocrLines.map((l, i) => `  [${i}] "${l}"`).join("\n")}`,
-      );
 
       if (ocrLines.length === 0) {
         const msg = "No text found in the image. Try a clearer screenshot.";
@@ -261,9 +258,7 @@ export function useImageTransactionExtractor(): UseImageTransactionExtractorRetu
           // If the copy fails (e.g. already a readable file:// URI), fall back
           // to the original URI rather than aborting the whole extraction.
           logInfo(
-            `[ImageExtractor] could not copy shared image to cache, using original URI: ${
-              copyErr instanceof Error ? copyErr.message : String(copyErr)
-            }`,
+            "[ImageExtractor] could not copy shared image to cache, using original URI",
           );
           workingUri = imageUri;
           tempFile = null;

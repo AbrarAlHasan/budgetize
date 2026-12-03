@@ -39,6 +39,13 @@ async function getEncryptionKey(): Promise<string> {
 }
 
 /**
+ * This device's key as hex, for the backup code. Never write it into a backup.
+ */
+export async function getDeviceKeyHex(): Promise<string> {
+  return getEncryptionKey();
+}
+
+/**
  * Get encryption key bytes (cached)
  * This avoids repeated hex conversion
  */

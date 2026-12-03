@@ -1837,6 +1837,22 @@ export class TransactionRepository extends BaseRepository<Transaction> {
   }
 
   /**
+   * First and last transaction date of an account (null when it has none)
+   */
+  async findDateBoundsForAccount(
+    accountId: number
+  ): Promise<{ first: string | null; last: string | null }> {
+    const query = `SELECT MIN(date) as first, MAX(date) as last FROM ${this.tableName}
+                   WHERE deleted_at IS NULL AND account_id = ?`;
+    const rows = await this.executeQuery<{
+      first: string | null;
+      last: string | null;
+    }>(query, [accountId]);
+
+    return rows[0] ?? { first: null, last: null };
+  }
+
+  /**
    * Optimized method to fetch latest N transactions with filters
    * Only fetches necessary fields and limits results at the database level
    */

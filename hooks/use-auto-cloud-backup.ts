@@ -4,7 +4,7 @@ import {
   unregisterCloudBackupBackgroundTask,
 } from '@/services/cloud-backup-background-registration';
 import { cloudBackupScheduleStorage } from '@/storage/cloud-backup-schedule';
-import { useAuthStore } from '@/store/auth-store';
+import { useDriveStore } from '@/store/drive-store';
 import { reportAutoBackupError } from '@/utils/auto-backup-sentry';
 import { useEffect, useRef } from 'react';
 import { AppState, AppStateStatus } from 'react-native';
@@ -14,13 +14,13 @@ import { AppState, AppStateStatus } from 'react-native';
  * when the app returns to the foreground (e.g. if the OS missed the 10 PM window).
  */
 export function useAutoCloudBackup(): void {
-  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const isConnected = useDriveStore((state) => state.email !== null);
   const hasRunForegroundCatchUpRef = useRef(false);
 
   useEffect(() => {
     const syncBackgroundRegistration = async (): Promise<void> => {
       const autoEnabled = cloudBackupScheduleStorage.isAutoBackupEnabled();
-      if (isAuthenticated && autoEnabled) {
+      if (isConnected && autoEnabled) {
         await registerCloudBackupBackgroundTask();
       } else {
         await unregisterCloudBackupBackgroundTask();
@@ -30,18 +30,19 @@ export function useAutoCloudBackup(): void {
     syncBackgroundRegistration().catch((error) => {
       reportAutoBackupError(error, { phase: 'sync_background_registration' });
     });
-  }, [isAuthenticated]);
+  }, [isConnected]);
 
   useEffect(() => {
     const runCatchUp = async (): Promise<void> => {
-      if (!isAuthenticated || !cloudBackupScheduleStorage.isAutoBackupEnabled()) {
+      if (!isConnected || !cloudBackupScheduleStorage.isAutoBackupEnabled()) {
         return;
       }
 
       await executeAutoCloudBackupIfDue();
+      useDriveStore.getState().refresh();
     };
 
-    if (!hasRunForegroundCatchUpRef.current && isAuthenticated) {
+    if (!hasRunForegroundCatchUpRef.current && isConnected) {
       hasRunForegroundCatchUpRef.current = true;
       const timeoutId = setTimeout(() => {
         runCatchUp().catch((error) => {
@@ -51,7 +52,7 @@ export function useAutoCloudBackup(): void {
 
       return () => clearTimeout(timeoutId);
     }
-  }, [isAuthenticated]);
+  }, [isConnected]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener(
@@ -60,16 +61,18 @@ export function useAutoCloudBackup(): void {
         if (nextAppState !== 'active') {
           return;
         }
-        if (!isAuthenticated || !cloudBackupScheduleStorage.isAutoBackupEnabled()) {
+        if (!isConnected || !cloudBackupScheduleStorage.isAutoBackupEnabled()) {
           return;
         }
 
-        executeAutoCloudBackupIfDue().catch((error) => {
-          reportAutoBackupError(error, { phase: 'foreground_catch_up' });
-        });
+        executeAutoCloudBackupIfDue()
+          .then(() => useDriveStore.getState().refresh())
+          .catch((error) => {
+            reportAutoBackupError(error, { phase: 'foreground_catch_up' });
+          });
       }
     );
 
     return () => subscription.remove();
-  }, [isAuthenticated]);
+  }, [isConnected]);
 }

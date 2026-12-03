@@ -1,7 +1,6 @@
 import { DecryptedAccount } from "@/db/schema/types";
 import { useAccountMonthlyData } from "@/hooks/queries/use-account-monthly-data";
-import { useSettingsStore } from "@/store/settings-store";
-import { getCurrencySymbol } from "@/utils/currencies";
+import { useAccountOverview } from "@/hooks/queries/use-account-summary";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
@@ -36,7 +35,6 @@ const MAX_VISIBLE_CARDS = 3;
 
 interface CreditCardStackProps {
   accounts: DecryptedAccount[];
-  accountBalances?: Map<number, number>; // Optional: accountId -> balance
   onCurrentAccountChange?: (accountId: number) => void; // Callback when current account changes
 }
 
@@ -71,10 +69,8 @@ const getCardGradient = (type: DecryptedAccount["type"], index: number): [string
 
 export function CreditCardStack({
   accounts,
-  accountBalances,
   onCurrentAccountChange,
 }: CreditCardStackProps) {
-  const { settings } = useSettingsStore();
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isCardAnimatingBehind, setIsCardAnimatingBehind] = useState(false);
 
@@ -329,8 +325,6 @@ export function CreditCardStack({
   };
 
   const visibleAccounts = getVisibleAccounts();
-  const currentAccount = accounts[currentIndex];
-  const balance = accountBalances?.get(currentAccount.id) ?? 0;
 
   return (
     <GestureHandlerRootView style={styles.container}>
@@ -355,7 +349,6 @@ export function CreditCardStack({
             actualIndex = (currentIndex + stackIndex) % accounts.length;
           }
           const gradient = getCardGradient(account.type, actualIndex);
-          const cardBalance = accountBalances?.get(account.id) ?? 0;
 
           return (
             <Animated.View
@@ -383,9 +376,7 @@ export function CreditCardStack({
                   <Animated.View style={styles.cardContainer}>
                     <CreditCard
                       account={account}
-                      balance={cardBalance}
                       gradient={gradient}
-                      currency={settings.currency}
                       canSwipe={canSwipe}
                     />
                   </Animated.View>
@@ -394,9 +385,7 @@ export function CreditCardStack({
                 <View style={styles.cardContainer}>
                   <CreditCard
                     account={account}
-                    balance={cardBalance}
                     gradient={gradient}
-                    currency={settings.currency}
                     canSwipe={false}
                   />
                 </View>
@@ -411,54 +400,48 @@ export function CreditCardStack({
 
 interface CreditCardProps {
   account: DecryptedAccount;
-  balance: number;
   gradient: [string, string];
-  currency: string;
   canSwipe: boolean;
 }
 
-function CreditCard({
-  account,
-  balance,
-  gradient,
-  currency,
-  canSwipe,
-}: CreditCardProps) {
+function CreditCard({ account, gradient, canSwipe }: CreditCardProps) {
+  const { data, isError, incomeEnabled, headline, formatAmount } =
+    useAccountOverview(account);
   const { data: monthlyData } = useAccountMonthlyData(account.id);
 
   // Format account name
   const accountName = account.name.toUpperCase().slice(0, 20);
 
-  // Format numbers with currency symbol
-  const formatAmount = (amount: number) => {
-    return `${getCurrencySymbol(currency)}${Math.abs(amount).toLocaleString(
-      undefined,
-      {
-        minimumFractionDigits: 0,
-        maximumFractionDigits: 0,
-      }
-    )}`;
-  };
+  // A dash until the figures are ready, so a loading card never reads as zero
+  const show = (amount: number | undefined) =>
+    amount === undefined ? "—" : formatAmount(amount);
 
-  // Compact format for large numbers
-  const formatCompactAmount = (amount: number) => {
-    const absAmount = Math.abs(amount);
-    if (absAmount >= 10000000) {
-      return `${getCurrencySymbol(currency)}${(absAmount / 10000000).toFixed(
-        1
-      )}Cr`;
-    } else if (absAmount >= 100000) {
-      return `${getCurrencySymbol(currency)}${(absAmount / 100000).toFixed(
-        1
-      )}L`;
-    } else if (absAmount >= 1000) {
-      return `${getCurrencySymbol(currency)}${(absAmount / 1000).toFixed(1)}k`;
-    }
-    return formatAmount(amount);
-  };
-
-  const currentMonthExpenses = monthlyData?.currentMonthExpenses ?? 0;
-  const todayExpenses = monthlyData?.todayExpenses ?? 0;
+  // Without income tracking the headline is the total spent, so show recent spending
+  const stats = incomeEnabled
+    ? [
+        {
+          label: "Total Income",
+          icon: "arrow-up" as const,
+          value: show(data?.income),
+        },
+        {
+          label: "Total Spent",
+          icon: "arrow-down" as const,
+          value: show(data?.expenses),
+        },
+      ]
+    : [
+        {
+          label: "Spent This Month",
+          icon: "calendar-outline" as const,
+          value: show(monthlyData?.currentMonthExpenses),
+        },
+        {
+          label: "Spent Today",
+          icon: "today-outline" as const,
+          value: show(monthlyData?.todayExpenses),
+        },
+      ];
 
   return (
     <TouchableOpacity
@@ -489,30 +472,35 @@ function CreditCard({
           </View>
         </View>
 
-        {/* Total Spend This Month - Main */}
-        <View style={styles.balanceMainContainer}>
-          <Text style={styles.balanceLabel}>Total Spend This Month</Text>
-          <Text style={styles.balanceMainText}>
-            {formatCompactAmount(currentMonthExpenses)}
+        <View>
+          <Text style={styles.balanceLabel}>
+            {isError ? "Could not calculate. Tap refresh." : headline.label}
+          </Text>
+          <Text
+            style={styles.balanceMainText}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+          >
+            {show(data ? headline.value : undefined)}
           </Text>
         </View>
 
-        {/* Total Spent Today */}
-        <View style={styles.todaySpendContainer}>
-          <View style={styles.statItem}>
-            <Ionicons
-              name="calendar-outline"
-              size={18}
-              color="#FFFFFF"
-              style={{ opacity: 0.9 }}
-            />
-            <View style={styles.statContent}>
-              <Text style={styles.statLabel}>Total Spent Today</Text>
-              <Text style={styles.statValue}>
-                {formatCompactAmount(todayExpenses)}
+        <View style={styles.statsRow}>
+          {stats.map((stat) => (
+            <View key={stat.label} style={styles.statItem}>
+              <View style={styles.statHeader}>
+                <Ionicons name={stat.icon} size={12} color="#FFFFFF" />
+                <Text style={styles.statLabel}>{stat.label}</Text>
+              </View>
+              <Text
+                style={styles.statValue}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+              >
+                {stat.value}
               </Text>
             </View>
-          </View>
+          ))}
         </View>
 
         {/* Swipe Indicator - Only show if there are multiple cards */}
@@ -560,7 +548,8 @@ const styles = StyleSheet.create({
     width: "100%",
     height: "100%",
     borderRadius: 20,
-    padding: 24,
+    padding: 20,
+    paddingBottom: 22,
     justifyContent: "space-between",
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 8 },
@@ -573,7 +562,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 32,
   },
   cardTypeLabel: {
     color: "#FFFFFF",
@@ -609,9 +597,6 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     letterSpacing: 0.5,
   },
-  balanceMainContainer: {
-    marginBottom: 20,
-  },
   balanceLabel: {
     color: "#FFFFFF",
     fontSize: 11,
@@ -626,69 +611,41 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     letterSpacing: 0.5,
   },
-  todaySpendContainer: {
-    marginBottom: 20,
-  },
-  monthlyStatsContainer: {
-    marginBottom: 20,
-    gap: 12,
-  },
-  statItem: {
+  statsRow: {
     flexDirection: "row",
-    alignItems: "center",
     gap: 10,
   },
-  statContent: {
+  statItem: {
     flex: 1,
+    // Darkened so white text stays readable on the lighter gradients
+    backgroundColor: "rgba(0, 0, 0, 0.18)",
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  statHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    marginBottom: 2,
   },
   statLabel: {
     color: "#FFFFFF",
     fontSize: 10,
     fontWeight: "500",
-    opacity: 0.8,
-    marginBottom: 2,
+    opacity: 0.9,
     letterSpacing: 0.3,
   },
   statValue: {
     color: "#FFFFFF",
-    fontSize: 14,
-    fontWeight: "600",
-    letterSpacing: 0.5,
-  },
-  cardFooter: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-end",
-  },
-  footerInfo: {
-    alignItems: "flex-start",
-  },
-  footerLabel: {
-    color: "#FFFFFF",
-    fontSize: 9,
-    fontWeight: "500",
-    opacity: 0.7,
-    marginBottom: 4,
-    letterSpacing: 0.5,
-  },
-  footerValue: {
-    color: "#FFFFFF",
-    fontSize: 13,
-    fontWeight: "600",
-    letterSpacing: 0.5,
+    fontSize: 15,
+    fontWeight: "700",
   },
   swipeIndicator: {
     position: "absolute",
-    bottom: 16,
-    right: 24,
-    flexDirection: "row",
+    bottom: 3,
+    left: 0,
+    right: 0,
     alignItems: "center",
-    gap: 4,
-  },
-  swipeText: {
-    color: "#FFFFFF",
-    fontSize: 11,
-    fontWeight: "600",
-    opacity: 0.6,
   },
 });

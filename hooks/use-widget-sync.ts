@@ -1,4 +1,5 @@
 import { syncWidgetData } from '@/services/widget-sync';
+import { isRestoreInProgress } from '@/store/restore-store';
 import { useSettingsStore } from '@/store/settings-store';
 import { logError } from '@/utils/logger';
 import { ExtensionStorage } from '@bacons/apple-targets';
@@ -31,8 +32,8 @@ export function useWidgetSync() {
   }, []);
 
   useEffect(() => {
-    // Sync when currency changes
-    if (hasSyncedOnMount.current) {
+    // Sync when currency changes (a restore syncs the widget itself when it ends)
+    if (hasSyncedOnMount.current && !isRestoreInProgress()) {
       syncWidgetData().catch((error) => {
         logError('Failed to sync widget data on currency change:', error);
       });
@@ -42,7 +43,7 @@ export function useWidgetSync() {
   useEffect(() => {
     // Sync when app comes to foreground and reload widget when going to background
     const subscription = AppState.addEventListener('change', (nextAppState: AppStateStatus) => {
-      if (nextAppState === 'active' && hasSyncedOnMount.current) {
+      if (nextAppState === 'active' && hasSyncedOnMount.current && !isRestoreInProgress()) {
         // Sync data when app becomes active
         syncWidgetData().catch((error) => {
           logError('Failed to sync widget data on app foreground:', error);

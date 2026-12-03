@@ -1,6 +1,6 @@
 import { File } from "expo-file-system";
 import { supabase } from "./client";
-import { log, logError, logWarn } from "@/utils/logger";
+import { logError } from "@/utils/logger";
 
 const BACKUP_BUCKET = process.env.EXPO_PUBLIC_BACKUP_BUCKET as string;
 const MAX_BACKUPS = 3;
@@ -11,50 +11,6 @@ export interface CloudBackup {
   created_at: string;
   size: number;
   path: string;
-}
-
-/**
- * Upload a backup file to Supabase Storage
- */
-export async function uploadBackup(
-  localFilePath: string,
-  userId: string
-): Promise<{ error: Error | null; path: string | null }> {
-  try {
-    const file = new File(localFilePath);
-    if (!file.exists) {
-      return { error: new Error("Backup file does not exist"), path: null };
-    }
-
-    const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
-    const fileName = `backup-${timestamp}.zip`;
-    const storagePath = `${userId}/${fileName}`;
-
-    // Read file bytes using new FileSystem API
-    const fileBytes = await file.bytes();
-
-    // Upload raw bytes directly (Supabase supports ArrayBuffer/Uint8Array)
-    // We don't need to create a Blob manually which causes issues in RN
-
-    log("storagePath:", storagePath);
-
-    const { data, error } = await supabase.storage
-      .from(BACKUP_BUCKET)
-      .upload(storagePath, fileBytes, {
-        contentType: "application/zip",
-        upsert: false,
-      });
-
-    if (error) {
-      logError("Upload error:", error);
-      return { error, path: null };
-    }
-
-    return { error: null, path: data.path };
-  } catch (error) {
-    logError("Unexpected error uploading backup:", error);
-    return { error: error as Error, path: null };
-  }
 }
 
 /**
@@ -87,6 +43,48 @@ export async function listBackups(
       }));
 
     return { backups, error: null };
+  } catch (error) {
+    logError("Unexpected error listing backups:", error);
+    return { backups: [], error: error as Error };
+  }
+}
+
+/**
+ * Every backup the user has, for moving them to Google Drive.
+ */
+export async function listAllBackups(
+  userId: string
+): Promise<{ backups: CloudBackup[]; error: Error | null }> {
+  const PAGE_SIZE = 100;
+  const backups: CloudBackup[] = [];
+  try {
+    for (let offset = 0; ; offset += PAGE_SIZE) {
+      const { data, error } = await supabase.storage
+        .from(BACKUP_BUCKET)
+        .list(userId, {
+          sortBy: { column: "created_at", order: "asc" },
+          limit: PAGE_SIZE,
+          offset,
+        });
+      if (error) {
+        logError("List backups error:", error);
+        return { backups: [], error };
+      }
+      for (const file of data ?? []) {
+        if (file.name.endsWith(".zip")) {
+          backups.push({
+            id: file.id || file.name,
+            name: file.name,
+            created_at: file.created_at || "",
+            size: file.metadata?.size || 0,
+            path: `${userId}/${file.name}`,
+          });
+        }
+      }
+      if (!data || data.length < PAGE_SIZE) {
+        return { backups, error: null };
+      }
+    }
   } catch (error) {
     logError("Unexpected error listing backups:", error);
     return { backups: [], error: error as Error };
@@ -171,42 +169,6 @@ export async function deleteBackup(
     return { error: null };
   } catch (error) {
     logError("Unexpected error deleting backup:", error);
-    return { error: error as Error };
-  }
-}
-
-/**
- * Clean up old backups beyond the limit
- */
-export async function cleanupOldBackups(
-  userId: string
-): Promise<{ error: Error | null }> {
-  try {
-    const { backups, error: listError } = await listBackups(userId);
-
-    if (listError) {
-      return { error: listError };
-    }
-
-    // If we have more than MAX_BACKUPS, delete the oldest ones
-    if (backups.length > MAX_BACKUPS) {
-      const backupsToDelete = backups.slice(MAX_BACKUPS);
-
-      for (const backup of backupsToDelete) {
-        const { error: deleteError } = await deleteBackup(backup.path);
-        if (deleteError) {
-          logWarn(
-            "Failed to delete old backup:",
-            backup.path,
-            deleteError
-          );
-        }
-      }
-    }
-
-    return { error: null };
-  } catch (error) {
-    logError("Unexpected error cleaning up backups:", error);
     return { error: error as Error };
   }
 }

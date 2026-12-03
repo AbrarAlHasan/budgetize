@@ -55,14 +55,14 @@ export async function signInWithGoogle(): Promise<{ error: Error | null }> {
 
     // Prompt the user to authenticate with Google
     const result = await request.promptAsync(discovery);
-    log("Google OAuth result:", result);
+    log("Google OAuth result type:", result.type);
     
     if (result.type === "success") {
       // Extract the authorization code from the result
       const code = result.params.code;
 
       if (!code) {
-        logError("OAuth result params:", result.params);
+        logError("OAuth succeeded without an authorization code");
         return {
           error: new Error(
             "No authorization code received from Google OAuth."
@@ -110,11 +110,11 @@ export async function signInWithGoogle(): Promise<{ error: Error | null }> {
         });
 
         if (!tokenResponse.ok) {
-          const errorText = await tokenResponse.text();
-          logError("Token exchange failed:", errorText);
+          // The response body is not logged or surfaced: it can carry sensitive data.
+          logError(`Token exchange failed with status ${tokenResponse.status}`);
           return {
             error: new Error(
-              `Token exchange failed: ${errorText}. Make sure your Google OAuth client is configured as a Web application and doesn't require a client secret for public clients.`
+              `Token exchange failed (status ${tokenResponse.status}). Make sure your Google OAuth client is configured as a Web application and doesn't require a client secret for public clients.`
             ),
           };
         }
@@ -126,12 +126,9 @@ export async function signInWithGoogle(): Promise<{ error: Error | null }> {
         const idToken = tokenData.id_token;
 
         if (!idToken) {
-          logError("Token response:", tokenData);
+          logError("Token response did not include an ID token");
           return {
-            error: new Error(
-              "No ID token received after code exchange. Token response: " +
-                JSON.stringify(tokenData)
-            ),
+            error: new Error("No ID token received after code exchange."),
           };
         }
 

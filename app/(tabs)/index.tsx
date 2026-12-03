@@ -1,3 +1,4 @@
+import { DriveMigrationBanner } from "@/components/cloud-backup/drive-migration-banner";
 import { ActiveFilterChips } from "@/components/filters/active-filter-chips";
 import { SpendingVelocity } from "@/components/reports/spending-velocity";
 import {
@@ -311,6 +312,12 @@ export default function DashboardScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View className="px-5 pt-6 pb-6">
+          <DriveMigrationBanner
+            onPress={() =>
+              router.push({ pathname: "/(tabs)/settings", params: { focusAccount: "drive" } })
+            }
+          />
+
           {/* Header */}
           <View className="mb-6 flex-row items-center justify-between">
             <View>

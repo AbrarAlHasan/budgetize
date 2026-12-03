@@ -124,8 +124,9 @@ export function logSQL(
   params: any[],
   resultCount?: number
 ): void {
-  customLog.debug(`[SQL Query - ${queryId}]`, query);
-  customLog.debug(`[SQL Params - ${queryId}]`, params);
+  // Parameter values and string literals hold user data, so neither is logged.
+  customLog.debug(`[SQL Query - ${queryId}]`, query.replace(/'(?:[^']|'')*'/g, "'?'"));
+  customLog.debug(`[SQL Params - ${queryId}]`, params.length, "values");
   if (resultCount !== undefined) {
     customLog.debug(`[SQL Result - ${queryId}]`, resultCount, "rows");
   }

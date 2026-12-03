@@ -1,6 +1,7 @@
 import { ExchangeReminderType } from "@/db/schema/types";
 import { exchangeReminderRepository } from "@/repositories/exchange-reminder.repository";
 import { exchangeRepository } from "@/repositories/exchange.repository";
+import { cancelNotifications } from "@/services/notifications";
 import { logError } from "@/utils/logger";
 import { addDays, parseISO } from "date-fns";
 import * as Notifications from "expo-notifications";
@@ -137,6 +138,25 @@ export class ExchangeReminderService {
     } catch (error) {
       logError("Error scheduling notification:", error);
       return null;
+    }
+  }
+
+  /**
+   * Schedule notifications again for every upcoming reminder, as needed after a
+   * restore, when the stored notification ids belong to other data or another phone.
+   */
+  async rescheduleAll(): Promise<void> {
+    await cancelNotifications("exchange_reminder_");
+    const upcoming = await exchangeReminderRepository.findUnsentAfter(
+      new Date().toISOString(),
+    );
+    for (const reminder of upcoming) {
+      const notificationId = await this.scheduleNotification(
+        reminder.exchange_id,
+        parseISO(reminder.reminder_date),
+        reminder.reminder_type,
+      );
+      await exchangeReminderRepository.setNotificationId(reminder.id, notificationId);
     }
   }
 

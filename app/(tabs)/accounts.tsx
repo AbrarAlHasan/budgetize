@@ -1,11 +1,9 @@
-import { AccountLatestTransactions } from "@/components/accounts/account-latest-transactions";
+import { AccountSummary } from "@/components/accounts/account-summary";
 import { CreditCardStack } from "@/components/accounts/credit-card-stack";
 import { CreditCardStackSkeleton } from "@/components/skeletons";
-import { useAccountBalances } from "@/hooks/queries/use-account-balances";
 import { useAccounts } from "@/hooks/queries/use-accounts";
 import { useMarkInteractive } from "@/hooks/use-mark-interactive";
 import { Ionicons } from "@expo/vector-icons";
-import { useFocusEffect } from "expo-router/react-navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import React from "react";
@@ -22,7 +20,6 @@ export default function AccountsScreen() {
   useMarkInteractive();
   const queryClient = useQueryClient();
   const { data: accounts, isLoading } = useAccounts();
-  const { data: accountBalances, isLoading: balancesLoading } = useAccountBalances();
   const [refreshing, setRefreshing] = React.useState(false);
   const [currentAccountId, setCurrentAccountId] = React.useState<number | null>(null);
 
@@ -33,20 +30,7 @@ export default function AccountsScreen() {
     }
   }, [accounts, currentAccountId]);
 
-  // Track if this is the first time the screen is mounted
-  const hasMountedRef = React.useRef(false);
-  
-  // Refetch latest transactions only on first mount
-  useFocusEffect(
-    React.useCallback(() => {
-      if (!hasMountedRef.current) {
-        hasMountedRef.current = true;
-        // Refetch account-latest-transactions only on first mount
-        queryClient.refetchQueries({ queryKey: ["account-latest-transactions"] });
-      }
-      // After first mount, queries will be invalidated by mutations (add/edit transaction)
-    }, [queryClient])
-  );
+  const currentAccount = accounts?.find((a) => a.id === currentAccountId);
 
   const onRefresh = React.useCallback(async () => {
     setRefreshing(true);
@@ -57,7 +41,6 @@ export default function AccountsScreen() {
         queryClient.refetchQueries({ queryKey: ["account-balances"] }),
         queryClient.refetchQueries({ queryKey: ["accountMonthlyData"] }),
         queryClient.refetchQueries({ queryKey: ["accountSpendingVelocity"] }),
-        queryClient.refetchQueries({ queryKey: ["account-latest-transactions"] }),
         queryClient.refetchQueries({ queryKey: ["transactions"] }),
       ]);
     } finally {
@@ -139,18 +122,15 @@ export default function AccountsScreen() {
             </View>
           </TouchableOpacity>
 
-          {isLoading || balancesLoading ? (
+          {isLoading ? (
             <CreditCardStackSkeleton />
           ) : accounts && accounts.length > 0 ? (
             <>
               <CreditCardStack 
                 accounts={accounts} 
-                accountBalances={accountBalances}
                 onCurrentAccountChange={setCurrentAccountId}
               />
-              {currentAccountId && (
-                <AccountLatestTransactions accountId={currentAccountId} />
-              )}
+              {currentAccount && <AccountSummary account={currentAccount} />}
             </>
           ) : (
             <View className="bg-white dark:bg-gray-900 rounded-2xl p-8 items-center">

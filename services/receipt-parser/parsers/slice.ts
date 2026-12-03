@@ -79,7 +79,7 @@ function extractAmount(lines: string[]): number | undefined {
     const amount = extractAmountFromLine(line);
     if (amount !== undefined) {
       logInfo(
-        `[SliceParser] amount via single-line match: ${amount} ("${line.trim()}")`,
+        "[SliceParser] amount via single-line match",
       );
       return amount;
     }
@@ -93,7 +93,7 @@ function extractAmount(lines: string[]): number | undefined {
       const nextVal = parseStandaloneNumber(lines[i + 1]);
       if (nextVal !== undefined) {
         logInfo(
-          `[SliceParser] amount via two-line match: ${nextVal} ("${current}" + "${lines[i + 1].trim()}")`,
+          "[SliceParser] amount via two-line match",
         );
         return nextVal;
       }
@@ -112,7 +112,7 @@ function extractAmount(lines: string[]): number | undefined {
       const val = parseStandaloneNumber(line);
       if (val !== undefined) {
         logInfo(
-          `[SliceParser] amount via post-PAYMENT-SUCCESSFUL match: ${val} ("${line.trim()}")`,
+          "[SliceParser] amount via post-PAYMENT-SUCCESSFUL match",
         );
         return val;
       }
@@ -122,7 +122,7 @@ function extractAmount(lines: string[]): number | undefined {
         const strippedVal = parseStandaloneNumber(stripped);
         if (strippedVal !== undefined) {
           logInfo(
-            `[SliceParser] amount via stripped post-PAYMENT-SUCCESSFUL match: ${strippedVal} ("${line.trim()}" → "${stripped}")`,
+            "[SliceParser] amount via stripped post-PAYMENT-SUCCESSFUL match",
           );
           return strippedVal;
         }
@@ -319,7 +319,7 @@ export const sliceParser: ReceiptParser = {
     }
 
     logInfo(
-      `[SliceParser] parsed result: amount=${result.amount}, date=${result.date}, note=${result.note}, mode=${result.paymentMode}`,
+      `[SliceParser] parsed result: hasAmount=${result.amount != null}, hasDate=${result.date != null}, hasNote=${result.note != null}, hasMode=${result.paymentMode != null}`,
     );
 
     return result;

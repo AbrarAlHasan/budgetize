@@ -16,6 +16,9 @@ export class AccountRepository extends BaseRepository<Account> {
     const encryptedCreditLimit = input.credit_limit !== null && input.credit_limit !== undefined 
       ? await encryptAmount(input.credit_limit) 
       : null;
+    const encryptedOpeningBalance = input.opening_balance !== null && input.opening_balance !== undefined
+      ? await encryptAmount(input.opening_balance)
+      : null;
     const encryptedBillingStartDate = input.billing_start_date ? await encrypt(input.billing_start_date) : null;
     const encryptedBillingEndDate = input.billing_end_date ? await encrypt(input.billing_end_date) : null;
     const encryptedPaymentDueDate = input.payment_due_date ? await encrypt(input.payment_due_date) : null;
@@ -28,14 +31,15 @@ export class AccountRepository extends BaseRepository<Account> {
       const currency = input.currency || 'INR'; // Default to INR if not provided
       const result = await db.runAsync(
         `INSERT INTO ${this.tableName} 
-         (name, type, currency, bank_name, credit_limit, billing_start_date, billing_end_date, payment_due_date, created_at, updated_at, is_synced)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+         (name, type, currency, bank_name, credit_limit, opening_balance, billing_start_date, billing_end_date, payment_due_date, created_at, updated_at, is_synced)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
         [
           encryptedName,
           input.type,
           currency,
           encryptedBankName,
           encryptedCreditLimit,
+          encryptedOpeningBalance,
           encryptedBillingStartDate,
           encryptedBillingEndDate,
           encryptedPaymentDueDate,
@@ -78,6 +82,11 @@ export class AccountRepository extends BaseRepository<Account> {
       if (input.credit_limit !== undefined) {
         updateData.credit_limit = input.credit_limit !== null && input.credit_limit !== undefined
           ? await encryptAmount(input.credit_limit)
+          : null;
+      }
+      if (input.opening_balance !== undefined) {
+        updateData.opening_balance = input.opening_balance !== null
+          ? await encryptAmount(input.opening_balance)
           : null;
       }
       if (input.billing_start_date !== undefined) {
@@ -132,6 +141,7 @@ export class AccountRepository extends BaseRepository<Account> {
     const name = await decrypt(account.name);
     const bank_name = account.bank_name ? await decrypt(account.bank_name) : null;
     const credit_limit = account.credit_limit ? await decryptAmount(account.credit_limit) : null;
+    const opening_balance = account.opening_balance ? await decryptAmount(account.opening_balance) : null;
     const billing_start_date = account.billing_start_date ? await decrypt(account.billing_start_date) : null;
     const billing_end_date = account.billing_end_date ? await decrypt(account.billing_end_date) : null;
     const payment_due_date = account.payment_due_date ? await decrypt(account.payment_due_date) : null;
@@ -142,6 +152,7 @@ export class AccountRepository extends BaseRepository<Account> {
       currency: account.currency || 'INR', // Default to INR if not set
       bank_name,
       credit_limit,
+      opening_balance,
       billing_start_date,
       billing_end_date,
       payment_due_date,
@@ -171,6 +182,11 @@ export class AccountRepository extends BaseRepository<Account> {
       accounts.map((a) => (a.credit_limit ? decryptAmount(a.credit_limit) : Promise.resolve(null)))
     );
 
+    // Decrypt all opening_balances in parallel (only for accounts that have them)
+    const openingBalances = await Promise.all(
+      accounts.map((a) => (a.opening_balance ? decryptAmount(a.opening_balance) : Promise.resolve(null)))
+    );
+
     // Decrypt all billing_start_dates in parallel (only for accounts that have them)
     const billingStartDates = await Promise.all(
       accounts.map((a) => (a.billing_start_date ? decrypt(a.billing_start_date) : Promise.resolve(null)))
@@ -193,6 +209,7 @@ export class AccountRepository extends BaseRepository<Account> {
       currency: account.currency || 'USD',
       bank_name: bankNames[index],
       credit_limit: creditLimits[index],
+      opening_balance: openingBalances[index],
       billing_start_date: billingStartDates[index],
       billing_end_date: billingEndDates[index],
       payment_due_date: paymentDueDates[index],

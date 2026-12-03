@@ -3,8 +3,8 @@ import {
     BankSelectionBottomSheetRef,
     SupportedBank,
 } from "@/components/bank-selection-bottom-sheet";
-import { BackupList } from "@/components/cloud-backup/backup-list";
-import { LoginButton } from "@/components/cloud-backup/login-button";
+import { DriveMigrationBanner } from "@/components/cloud-backup/drive-migration-banner";
+import { GoogleDriveSection } from "@/components/cloud-backup/google-drive-section";
 import { DateRangePickerModal } from "@/components/date-range-picker-modal";
 import {
     DummyDataSize,
@@ -23,31 +23,20 @@ import { useTags } from "@/hooks/queries/use-tags";
 import { useCustomAlert } from "@/hooks/use-custom-alert";
 import { useInAppUpdates } from "@/hooks/use-in-app-updates";
 import { useMarkInteractive } from "@/hooks/use-mark-interactive";
-import { useNetworkStatus } from "@/hooks/use-network-status";
-import { getCloudBackupBackgroundAvailability } from "@/services/cloud-backup-background-availability";
-import {
-    registerCloudBackupBackgroundTask,
-    unregisterCloudBackupBackgroundTask,
-} from "@/services/cloud-backup-background-registration";
+import { createBackupInDirectory } from "@/services/backup/export";
+import { createWorkDirectory } from "@/services/backup/platform";
+import { loadBackupFile, pickBackupUri } from "@/services/backup/source";
 import {
     REMINDER_TIMES,
     requestNotificationPermissions,
 } from "@/services/notifications";
-import { cloudBackupScheduleStorage } from "@/storage/cloud-backup-schedule";
+import { backupNoticeStorage } from "@/storage/backup-notice";
 import { onboardingStorage } from "@/storage/onboarding";
-import { useAuthStore } from "@/store/auth-store";
 import { useNotificationStore } from "@/store/notification-store";
 import { useSecurityStore } from "@/store/security-store";
 import { useSettingsStore } from "@/store/settings-store";
-import { reportAutoBackupError } from "@/utils/auto-backup-sentry";
-import { createBackupFile, restoreAppData } from "@/utils/backup";
+import { RESTORE_WARNING, restoreWithPrompts } from "@/utils/restore-flow";
 import { clearDatabase } from "@/utils/clear-database";
-import { uploadBackupToCloud } from "@/utils/cloud-backup";
-import {
-    formatLastBackupLabel,
-    formatLocalDateKey,
-    isWithinDailyBackupWindow,
-} from "@/utils/cloud-backup-schedule";
 import { getCurrencyOptions, getCurrencySymbol } from "@/utils/currencies";
 import { resetAppWithDummyData } from "@/utils/dummy-data";
 import { exportAndShareTransactionsToExcel } from "@/utils/excel-export";
@@ -60,7 +49,6 @@ import * as DocumentPicker from "expo-document-picker";
 import { Paths } from "expo-file-system";
 import * as LocalAuthentication from "expo-local-authentication";
 import { router, useLocalSearchParams } from "expo-router";
-import { useFocusEffect } from "expo-router/react-navigation";
 import * as Sharing from "expo-sharing";
 import { colorScheme } from "nativewind";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -91,14 +79,7 @@ export default function SettingsScreen() {
     updateExchangeEnabled,
     updateDefaultTagIds,
   } = useSettingsStore();
-  const {
-    user,
-    isAuthenticated,
-    isLoading: authLoading,
-    logout,
-  } = useAuthStore();
   const { checkAndPromptUpdate } = useInAppUpdates({ autoCheck: false });
-  const { isNetworkAvailable } = useNetworkStatus();
   const { data: tags } = useTags();
   const defaultTagSelectorRef = useRef<BottomSheetMultiSelectRef>(null);
   const [permissionGranted, setPermissionGranted] = useState(false);
@@ -106,44 +87,7 @@ export default function SettingsScreen() {
   const [isBackingUp, setIsBackingUp] = useState(false);
   const [isRestoring, setIsRestoring] = useState(false);
   const [isClearingDatabase, setIsClearingDatabase] = useState(false);
-  const [isUploadingToCloud, setIsUploadingToCloud] = useState(false);
-  const [autoCloudBackupEnabled, setAutoCloudBackupEnabled] = useState(() =>
-    cloudBackupScheduleStorage.isAutoBackupEnabled(),
-  );
-  const [lastAutoCloudBackupDate, setLastAutoCloudBackupDate] = useState<
-    string | null
-  >(() => cloudBackupScheduleStorage.getLastBackupDate());
-  const [backgroundBackupWarning, setBackgroundBackupWarning] = useState<
-    string | null
-  >(null);
-
-  useFocusEffect(
-    useCallback(() => {
-      setAutoCloudBackupEnabled(
-        cloudBackupScheduleStorage.isAutoBackupEnabled(),
-      );
-      setLastAutoCloudBackupDate(
-        cloudBackupScheduleStorage.getLastBackupDate(),
-      );
-
-      if (!isAuthenticated) {
-        setBackgroundBackupWarning(null);
-        return;
-      }
-
-      getCloudBackupBackgroundAvailability()
-        .then((availability) => {
-          setBackgroundBackupWarning(
-            availability.available ? null : (availability.message ?? null),
-          );
-        })
-        .catch(() => {
-          setBackgroundBackupWarning(null);
-        });
-    }, [isAuthenticated]),
-  );
   const [isCheckingForUpdates, setIsCheckingForUpdates] = useState(false);
-  const [backupListRefreshTrigger, setBackupListRefreshTrigger] = useState(0);
   const [showDeveloperOptions, setShowDeveloperOptions] = useState(false);
   const [settingsTapCount, setSettingsTapCount] = useState(0);
   const tapTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -171,27 +115,30 @@ export default function SettingsScreen() {
     loadPreferences();
     loadSettings();
     checkPermissions();
-    // Auth initialization is handled in background in app/_layout.tsx
   }, []);
 
-  // Scroll to account section when focusAccount parameter is present
-  const [accountSectionY, setAccountSectionY] = useState<number | null>(null);
+  // Position of the Google Drive section, for links that jump to it
+  const [driveSectionY, setDriveSectionY] = useState<number | null>(null);
 
-  useEffect(() => {
-    if (
-      params.focusAccount === "true" &&
-      accountSectionY !== null &&
-      scrollViewRef.current
-    ) {
-      // Wait for layout to complete before scrolling
-      setTimeout(() => {
-        scrollViewRef.current?.scrollTo({
-          y: accountSectionY - 20, // Add some padding at the top
-          animated: true,
-        });
-      }, 300);
+  const scrollToDrive = useCallback(() => {
+    if (driveSectionY !== null) {
+      scrollViewRef.current?.scrollTo({ y: driveSectionY - 20, animated: true });
     }
-  }, [params.focusAccount, accountSectionY]);
+  }, [driveSectionY]);
+
+  // Links from other screens land on the backup section
+  useEffect(() => {
+    if (params.focusAccount !== "drive" || driveSectionY === null) {
+      return;
+    }
+    // Wait for layout to complete before scrolling
+    const timeoutId = setTimeout(() => {
+      scrollToDrive();
+      // Cleared so the same link works again next time
+      router.setParams({ focusAccount: undefined });
+    }, 300);
+    return () => clearTimeout(timeoutId);
+  }, [params.focusAccount, driveSectionY, scrollToDrive]);
 
   const checkPermissions = async () => {
     const granted = await requestNotificationPermissions();
@@ -290,6 +237,7 @@ export default function SettingsScreen() {
           style: "destructive",
           onPress: () => {
             onboardingStorage.reset();
+            backupNoticeStorage.reset();
             alert(
               "Success!",
               "Onboarding has been reset. Please close and restart the app to see the onboarding screens again.",
@@ -373,44 +321,24 @@ export default function SettingsScreen() {
 
     try {
       setIsBackingUp(true);
-      // 1. Create the backup file
-      const { path: zipPath, error: backupError } = await createBackupFile();
-      if (!zipPath) {
-        alert(
-          "Backup Failed",
-          backupError?.message ??
-            "Could not create the backup. Please try again.",
-        );
+      // The work folder is cleared later: the receiving app may still be reading.
+      const { file } = await createBackupInDirectory(createWorkDirectory());
+
+      if (!(await Sharing.isAvailableAsync())) {
+        alert("Backup Failed", "Sharing is not available on this device.");
         return;
       }
-
-      // 2. Open the share dialog
-      try {
-        const isAvailable = await Sharing.isAvailableAsync();
-        if (isAvailable) {
-          await Sharing.shareAsync(zipPath);
-          alert(
-            "Backup Ready",
-            "Backup file created and share dialog opened. Save it to a safe location.",
-          );
-        } else {
-          alert(
-            "Backup Created",
-            `Backup file created at: ${zipPath}\nSharing is not available on this platform.`,
-          );
-        }
-      } catch (shareError) {
-        logError("Share error:", shareError);
-        alert(
-          "Backup Created",
-          `Backup file created at: ${zipPath}\nFailed to open share dialog.`,
-        );
-      }
+      await Sharing.shareAsync(file.uri, {
+        mimeType: "application/octet-stream",
+        UTI: "public.data",
+      });
     } catch (error) {
       logError("Backup failed:", error);
       alert(
         "Backup Failed",
-        "An unexpected error occurred while creating the backup.",
+        error instanceof Error
+          ? error.message
+          : "An unexpected error occurred while creating the backup.",
       );
     } finally {
       setIsBackingUp(false);
@@ -420,26 +348,15 @@ export default function SettingsScreen() {
   const runRestoreData = async () => {
     try {
       setIsRestoring(true);
-      const success = await restoreAppData();
-      if (success) {
+      const uri = await pickBackupUri();
+      if (uri && (await restoreWithPrompts(() => loadBackupFile(uri)))) {
         alert("Restore Complete", "Your data has been successfully restored.", [
-          {
-            text: "OK",
-            onPress: () => router.replace("/(tabs)"),
-          },
+          { text: "OK", onPress: () => router.replace("/(tabs)") },
         ]);
-      } else {
-        alert(
-          "Restore Failed",
-          "Could not restore the backup. Please make sure you selected a valid backup file and try again.",
-        );
       }
     } catch (error) {
-      logError("Restore failed:", error);
-      alert(
-        "Restore Failed",
-        "An unexpected error occurred while restoring the backup.",
-      );
+      logError("Could not pick a backup file:", error);
+      alert("Restore Failed", "Could not open the file picker. Please try again.");
     } finally {
       setIsRestoring(false);
     }
@@ -452,7 +369,7 @@ export default function SettingsScreen() {
 
     alert(
       "Import & Restore Data",
-      "This will replace all existing data (accounts, transactions, categories, tags, and settings) with the data from the backup file. This action cannot be undone.\n\nMake sure you have a recent backup before proceeding.",
+      RESTORE_WARNING,
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -1145,7 +1062,7 @@ export default function SettingsScreen() {
                       Backup & Export Data
                     </Text>
                     <Text className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
-                      Creates an encrypted ZIP (SQLite, MMKV, metadata) and
+                      Creates a .budgetize backup file with your data and
                       opens sharing
                     </Text>
                     {isBackingUp && (
@@ -1324,375 +1241,11 @@ export default function SettingsScreen() {
               </TouchableOpacity>
             </Card>
 
-            {/* Account Section */}
-            <Card
-              className="mb-4"
-              onLayout={(event) => {
-                const { y } = event.nativeEvent.layout;
-                setAccountSectionY(y);
-              }}
-            >
-              <Text className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-4">
-                Account
-              </Text>
+            <DriveMigrationBanner onPress={scrollToDrive} />
 
-              {!isNetworkAvailable ? (
-                <View>
-                  <View className="p-3 bg-yellow-50 dark:bg-yellow-900/20 rounded-lg mb-4">
-                    <View className="flex-row items-start gap-3">
-                      <Ionicons
-                        name="cloud-offline"
-                        size={20}
-                        color="#F59E0B"
-                      />
-                      <Text className="text-sm text-yellow-800 dark:text-yellow-200 flex-1">
-                        Network is not available. Session check will be
-                        performed when network becomes available.
-                      </Text>
-                    </View>
-                  </View>
-                  {isAuthenticated && (
-                    <View className="p-3 bg-gray-50 dark:bg-gray-800 rounded-lg mb-4">
-                      <Text className="text-xs text-gray-500 dark:text-gray-400 text-center">
-                        Logged in as {user?.email || "User"} (session cached)
-                      </Text>
-                    </View>
-                  )}
-                  {!isAuthenticated && (
-                    <View>
-                      <LoginButton />
-                      <Text className="text-xs text-gray-500 dark:text-gray-400 mt-3 text-center">
-                        Login to enable cloud backup features (requires network)
-                      </Text>
-                    </View>
-                  )}
-                </View>
-              ) : authLoading ? (
-                <View className="flex-row items-center justify-center py-4">
-                  <ActivityIndicator size="small" color="#3B82F6" />
-                  <Text className="text-sm text-gray-500 dark:text-gray-400 ml-2">
-                    Checking session...
-                  </Text>
-                </View>
-              ) : !isAuthenticated ? (
-                <View>
-                  <LoginButton />
-                  <Text className="text-xs text-gray-500 dark:text-gray-400 mt-3 text-center">
-                    Login to enable cloud backup features
-                  </Text>
-                </View>
-              ) : (
-                <View>
-                  <View className="flex-row items-center justify-between mb-4 p-3 bg-green-50 dark:bg-green-900/20 rounded-lg">
-                    <View className="flex-row items-center gap-3 flex-1">
-                      <Ionicons
-                        name="checkmark-circle"
-                        size={20}
-                        color="#10B981"
-                      />
-                      <View className="flex-1">
-                        <Text className="text-sm font-medium text-gray-900 dark:text-gray-100">
-                          Logged in as {user?.email || "User"}
-                        </Text>
-                        <Text className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-                          Cloud backup is enabled
-                        </Text>
-                      </View>
-                    </View>
-                  </View>
-                  <TouchableOpacity
-                    onPress={async () => {
-                      const { error } = await logout();
-                      if (error) {
-                        alert("Error", "Failed to logout. Please try again.");
-                      }
-                    }}
-                    className="flex-row items-center justify-center bg-red-600 dark:bg-red-500 px-6 py-3 rounded-xl"
-                  >
-                    <Ionicons
-                      name="log-out"
-                      size={18}
-                      color="#fff"
-                      style={{ marginRight: 8 }}
-                    />
-                    <Text className="text-white font-semibold text-base">
-                      Logout
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              )}
-            </Card>
-
-            {/* Cloud Backup Section */}
-            <Card className="mb-4">
-              <Text className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-4">
-                Cloud Backup
-              </Text>
-
-              {/* If network is not available, show disabled state */}
-              {!isNetworkAvailable ? (
-                <View>
-                  <View className="p-4 bg-red-50 dark:bg-red-900/20 rounded-lg mb-4">
-                    <View className="flex-row items-start gap-3">
-                      <Ionicons
-                        name="cloud-offline"
-                        size={20}
-                        color="#EF4444"
-                      />
-                      <Text className="text-sm text-red-800 dark:text-red-200 flex-1">
-                        Network is not available. Cloud backup requires an
-                        active internet connection. Please check your network
-                        connection.
-                      </Text>
-                    </View>
-                  </View>
-                  <TouchableOpacity
-                    disabled={true}
-                    className="flex-row items-center justify-between py-3 mb-3 opacity-50"
-                  >
-                    <View className="flex-row items-center gap-3 flex-1">
-                      <View className="bg-blue-100 dark:bg-blue-900/30 rounded-full p-2">
-                        <Ionicons
-                          name="cloud-upload"
-                          size={20}
-                          color="#3B82F6"
-                        />
-                      </View>
-                      <View className="flex-1">
-                        <Text className="text-base font-medium text-gray-900 dark:text-gray-100">
-                          Upload Backup to Cloud
-                        </Text>
-                        <Text className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
-                          Upload or schedule cloud backup (keeps latest 3)
-                        </Text>
-                        <Text className="text-xs text-red-600 dark:text-red-400 mt-1">
-                          Network not available
-                        </Text>
-                      </View>
-                    </View>
-                    <Ionicons
-                      name="chevron-forward"
-                      size={20}
-                      color="#9CA3AF"
-                    />
-                  </TouchableOpacity>
-                  <View className="p-3 bg-gray-50 dark:bg-gray-800 rounded-lg">
-                    <Text className="text-xs text-gray-500 dark:text-gray-400 text-center">
-                      Cloud backup features disabled - Network required
-                    </Text>
-                  </View>
-                </View>
-              ) : authLoading ? (
-                /* Show loading state while checking session */
-                <View className="flex-row items-center justify-center py-4">
-                  <ActivityIndicator size="small" color="#3B82F6" />
-                  <Text className="text-sm text-gray-500 dark:text-gray-400 ml-2">
-                    Checking session...
-                  </Text>
-                </View>
-              ) : !isAuthenticated ? (
-                /* Network available but not authenticated - show login */
-                <View>
-                  <View className="p-4 bg-yellow-50 dark:bg-yellow-900/20 rounded-lg mb-4">
-                    <View className="flex-row items-start gap-3">
-                      <Ionicons name="warning" size={20} color="#F59E0B" />
-                      <Text className="text-sm text-yellow-800 dark:text-yellow-200 flex-1">
-                        To use cloud backup, please login with your Google
-                        account. This allows you to automatically backup your
-                        data to the cloud and restore from any of your latest 3
-                        backups.
-                      </Text>
-                    </View>
-                  </View>
-                  <TouchableOpacity
-                    disabled={true}
-                    className="flex-row items-center justify-between py-3 mb-3 opacity-50"
-                  >
-                    <View className="flex-row items-center gap-3 flex-1">
-                      <View className="bg-blue-100 dark:bg-blue-900/30 rounded-full p-2">
-                        <Ionicons
-                          name="cloud-upload"
-                          size={20}
-                          color="#3B82F6"
-                        />
-                      </View>
-                      <View className="flex-1">
-                        <Text className="text-base font-medium text-gray-900 dark:text-gray-100">
-                          Upload Backup to Cloud
-                        </Text>
-                        <Text className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
-                          Upload or schedule cloud backup (keeps latest 3)
-                        </Text>
-                        <Text className="text-xs text-red-600 dark:text-red-400 mt-1">
-                          Session not available - Please login
-                        </Text>
-                      </View>
-                    </View>
-                    <Ionicons
-                      name="chevron-forward"
-                      size={20}
-                      color="#9CA3AF"
-                    />
-                  </TouchableOpacity>
-                </View>
-              ) : (
-                /* Network available and authenticated - enable cloud backup */
-                <View>
-                  {autoCloudBackupEnabled && backgroundBackupWarning ? (
-                    <View className="p-4 bg-amber-50 dark:bg-amber-900/20 rounded-lg mb-3">
-                      <View className="flex-row items-start gap-3">
-                        <Ionicons name="warning" size={20} color="#F59E0B" />
-                        <Text className="text-sm text-amber-800 dark:text-amber-200 flex-1">
-                          {backgroundBackupWarning}
-                        </Text>
-                      </View>
-                    </View>
-                  ) : null}
-                  <View className="flex-row items-center justify-between py-3 mb-2 border-b border-gray-100 dark:border-gray-800">
-                    <View className="flex-1 pr-3">
-                      <Text className="text-base font-medium text-gray-900 dark:text-gray-100">
-                        Automatic daily backup
-                      </Text>
-                      <Text className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
-                        {autoCloudBackupEnabled
-                          ? "On — backs up to cloud around 10–11 PM when possible (keeps latest 3)"
-                          : "Off — turn on to schedule daily cloud backups at night"}
-                      </Text>
-                      <Text className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                        Last automatic backup:{" "}
-                        {formatLastBackupLabel(lastAutoCloudBackupDate)}
-                        {isWithinDailyBackupWindow()
-                          ? " · Window active now"
-                          : ""}
-                      </Text>
-                      <Text className="text-xs text-gray-400 dark:text-gray-500 mt-1">
-                        Runs in the background when the app is not open. On iOS,
-                        force-quitting the app pauses background backups until
-                        you open it again.
-                      </Text>
-                    </View>
-                    <Switch
-                      value={autoCloudBackupEnabled}
-                      onValueChange={async (enabled) => {
-                        cloudBackupScheduleStorage.setAutoBackupEnabled(
-                          enabled,
-                        );
-                        setAutoCloudBackupEnabled(enabled);
-                        try {
-                          if (enabled) {
-                            const result =
-                              await registerCloudBackupBackgroundTask();
-                            if (!result.registered && result.message) {
-                              setBackgroundBackupWarning(result.message);
-                              alert(
-                                "Background backup limited",
-                                `${result.message}\n\nYou can still use "Upload backup now" or open the app after 10 PM for catch-up backups.`,
-                              );
-                            } else {
-                              setBackgroundBackupWarning(null);
-                            }
-                          } else {
-                            await unregisterCloudBackupBackgroundTask();
-                            setBackgroundBackupWarning(null);
-                          }
-                        } catch (error) {
-                          reportAutoBackupError(error, {
-                            phase: "settings_toggle",
-                            toggleEnabled: enabled,
-                          });
-                        }
-                      }}
-                      trackColor={{ false: "#D1D5DB", true: "#3B82F6" }}
-                      thumbColor="#FFFFFF"
-                    />
-                  </View>
-                  <TouchableOpacity
-                    onPress={async () => {
-                      if (!user?.id) {
-                        alert(
-                          "Error",
-                          "User ID not found. Please login again.",
-                        );
-                        return;
-                      }
-
-                      setIsUploadingToCloud(true);
-                      try {
-                        const { error, success } = await uploadBackupToCloud(
-                          user.id,
-                        );
-                        if (error || !success) {
-                          alert(
-                            "Error",
-                            error?.message ??
-                              "Failed to upload backup to cloud. Please try again.",
-                          );
-                          return;
-                        }
-                        const todayKey = formatLocalDateKey();
-                        cloudBackupScheduleStorage.setLastBackupDate(todayKey);
-                        setLastAutoCloudBackupDate(todayKey);
-                        alert(
-                          "Success",
-                          "Backup uploaded to cloud successfully!",
-                        );
-                        // Trigger backup list refresh
-                        setBackupListRefreshTrigger((prev) => prev + 1);
-                      } catch (error) {
-                        logError("Error uploading to cloud:", error);
-                        alert("Error", "An unexpected error occurred.");
-                      } finally {
-                        setIsUploadingToCloud(false);
-                      }
-                    }}
-                    className="flex-row items-center justify-between py-3 mb-4"
-                    activeOpacity={0.7}
-                    disabled={isUploadingToCloud}
-                    style={{ opacity: isUploadingToCloud ? 0.6 : 1 }}
-                  >
-                    <View className="flex-row items-center gap-3 flex-1">
-                      <View className="bg-blue-100 dark:bg-blue-900/30 rounded-full p-2">
-                        {isUploadingToCloud ? (
-                          <ActivityIndicator size="small" color="#3B82F6" />
-                        ) : (
-                          <Ionicons
-                            name="cloud-upload"
-                            size={20}
-                            color="#3B82F6"
-                          />
-                        )}
-                      </View>
-                      <View className="flex-1">
-                        <Text className="text-base font-medium text-gray-900 dark:text-gray-100">
-                          Upload backup now
-                        </Text>
-                        <Text className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
-                          Upload a backup immediately (keeps latest 3 in cloud)
-                        </Text>
-                        {isUploadingToCloud && (
-                          <Text className="text-xs text-blue-600 dark:text-blue-400 mt-1">
-                            Uploading backup...
-                          </Text>
-                        )}
-                      </View>
-                    </View>
-                    <Ionicons
-                      name="chevron-forward"
-                      size={20}
-                      color="#9CA3AF"
-                    />
-                  </TouchableOpacity>
-                  <View className="mt-2">
-                    {user?.id && (
-                      <BackupList
-                        userId={user.id}
-                        refreshTrigger={backupListRefreshTrigger}
-                      />
-                    )}
-                  </View>
-                </View>
-              )}
-            </Card>
+            <View onLayout={(event) => setDriveSectionY(event.nativeEvent.layout.y)}>
+              <GoogleDriveSection />
+            </View>
 
             {/* Developer Options */}
             {showDeveloperOptions && (
@@ -1857,6 +1410,7 @@ export default function SettingsScreen() {
           ref={dummyDataSizeBottomSheetRef}
           onSelect={handleDummyDataSizeSelect}
         />
+
 
         <BankSelectionBottomSheet
           ref={bankSelectionBottomSheetRef}

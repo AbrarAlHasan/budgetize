@@ -95,9 +95,14 @@ export function formatDeviceInfoForEmail(deviceInfo: DeviceInfo): string {
  * Uses mailto: scheme which works across all platforms and will open
  * the user's default email client (Gmail if set as default)
  */
-export async function openSupportEmail(deviceInfo?: DeviceInfo): Promise<void> {
+export async function openSupportEmail(
+  deviceInfo?: DeviceInfo,
+  /** Put above the device details, for the user to read before sending. */
+  message?: string,
+): Promise<void> {
   const info = deviceInfo || (await getDeviceInfo());
-  const emailBody = formatDeviceInfoForEmail(info);
+  const details = formatDeviceInfoForEmail(info);
+  const emailBody = message ? `${message}\n\n${details}` : details;
   const recipient = "budgetize.app@gmail.com";
   const subject = encodeURIComponent("Support Request - Budgetize App");
   const body = encodeURIComponent(emailBody);

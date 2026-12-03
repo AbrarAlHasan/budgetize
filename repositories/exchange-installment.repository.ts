@@ -335,7 +335,7 @@ export class ExchangeInstallmentRepository extends BaseRepository<ExchangeInstal
       // If total paid is less than exchange amount, reset to pending
       // Use small tolerance for floating point comparison
       if (totalPaid < exchangeAmount - 0.01) {
-        log(`Resetting exchange ${exchangeId} to pending - total paid (${totalPaid}) is less than exchange amount (${exchangeAmount})`);
+        log(`Resetting exchange ${exchangeId} to pending - not fully paid`);
         await exchangeRepository.update({
           id: exchangeId,
           status: "pending",

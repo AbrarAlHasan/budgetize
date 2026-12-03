@@ -87,9 +87,7 @@ class UpiPreferenceRepository {
       ],
     );
 
-    logInfo(
-      `[UpiPrefRepo] upserted preferences for ${input.upi_id.toLowerCase()}`,
-    );
+    logInfo("[UpiPrefRepo] upserted preferences");
   }
 
   /**

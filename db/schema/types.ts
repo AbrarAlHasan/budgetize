@@ -7,6 +7,7 @@ export interface Account {
   currency: string; // Currency code (e.g., 'USD', 'EUR', 'INR')
   bank_name: string | null; // Encrypted string
   credit_limit: string | null; // Encrypted string (stored as string, decrypted to number)
+  opening_balance: string | null; // Encrypted string (decrypted to number, negative means owed)
   billing_start_date: string | null; // Encrypted string (ISO date string)
   billing_end_date: string | null; // Encrypted string (ISO date string)
   payment_due_date: string | null; // Encrypted string (ISO date string)
@@ -22,6 +23,7 @@ export type DecryptedAccount = Omit<
   | "name"
   | "bank_name"
   | "credit_limit"
+  | "opening_balance"
   | "billing_start_date"
   | "billing_end_date"
   | "payment_due_date"
@@ -30,6 +32,7 @@ export type DecryptedAccount = Omit<
   currency: string;
   bank_name: string | null;
   credit_limit: number | null;
+  opening_balance: number | null;
   billing_start_date: string | null;
   billing_end_date: string | null;
   payment_due_date: string | null;
@@ -85,6 +88,7 @@ export interface CreateAccountInput {
   currency?: string; // Defaults to 'INR' if not provided
   bank_name?: string | null;
   credit_limit?: number | null;
+  opening_balance?: number | null;
   billing_start_date?: string | null;
   billing_end_date?: string | null;
   payment_due_date?: string | null;

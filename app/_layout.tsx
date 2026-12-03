@@ -13,9 +13,12 @@ import "../global.css";
 // Registers the cloud backup background task handler (global scope).
 import "@/tasks/cloud-backup-background-task";
 
+import { MoveBackupsModal } from "@/components/cloud-backup/move-backups-modal";
+import { MoveBackupsScreen } from "@/components/cloud-backup/move-backups-screen";
+import { BackupNoticeScreen } from "@/components/onboarding/backup-notice-screen";
 import { OnboardingScreen } from "@/components/onboarding/onboarding-screen";
+import { RestoreOverlay } from "@/components/cloud-backup/restore-overlay";
 import { LockScreen } from "@/components/security/lock-screen";
-import { SplashOverlay } from "@/components/security/splash-overlay";
 import { AlertProvider } from "@/components/ui/alert";
 import { UpdateScreen } from "@/components/update-screen";
 import { useAutoCloudBackup } from "@/hooks/use-auto-cloud-backup";
@@ -23,12 +26,17 @@ import { useInAppUpdates } from "@/hooks/use-in-app-updates";
 import { queryClient } from "@/hooks/use-query-client";
 import { useShareIntentHandler } from "@/hooks/use-share-intent-handler";
 import { useWidgetSync } from "@/hooks/use-widget-sync";
+import { resumePendingRestore } from "@/services/backup/post-restore";
 import { trackInstallation } from "@/services/installation-tracker";
+import { backupNoticeStorage } from "@/storage/backup-notice";
 import { onboardingStorage } from "@/storage/onboarding";
+import { serverMigrationStorage } from "@/storage/server-migration";
 import { useAuthStore } from "@/store/auth-store";
 import { useSecurityStore } from "@/store/security-store";
+import { useServerMigrationStore } from "@/store/server-migration-store";
 import { useSettingsStore } from "@/store/settings-store";
 import { logError } from "@/utils/logger";
+import { sentryPrivacyOptions } from "@/utils/sentry-privacy";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import * as Sentry from "@sentry/react-native";
 import { isRunningInExpoGo } from "expo";
@@ -47,34 +55,49 @@ const navigationIntegration = Sentry.reactNavigationIntegration({
   enableTimeToInitialDisplay: !isRunningInExpoGo(),
 });
 
+// Observe attaches route params to navigation metrics. Keep user data out: add
+// any new param that carries it here.
+const OBSERVE_FILTERED_PARAMS = [
+  "amount",
+  "note",
+  "date",
+  "type",
+  "paymentMode",
+  "accountId",
+  "categoryId",
+  "tagIds",
+  "bank",
+  "fileUri",
+];
+
 Observe.configure({
-  integrations: { "expo-router": true },
+  integrations: {
+    "expo-router": { filteredParams: OBSERVE_FILTERED_PARAMS },
+  },
 });
 
 Sentry.init({
   dsn: "https://60311b20b7888ddc2048ae7881323d91@o4505251515465728.ingest.us.sentry.io/4510549092401152",
 
-  // Adds more context data to events (IP address, cookies, user, etc.)
-  // For more information, visit: https://docs.sentry.io/platforms/react-native/data-management/data-collected/
-  sendDefaultPii: true,
+  ...sentryPrivacyOptions,
 
   // Keep dev console usable: Session Replay + native debug logging are very noisy locally.
   replaysSessionSampleRate: __DEV__ ? 0 : 0.1,
   replaysOnErrorSampleRate: __DEV__ ? 0 : 1,
-  integrations: __DEV__ ? [] : [Sentry.mobileReplayIntegration()],
+  integrations: __DEV__
+    ? []
+    : [
+        // Replays must never show amounts, notes or receipt images.
+        Sentry.mobileReplayIntegration({
+          maskAllText: true,
+          maskAllImages: true,
+          maskAllVectors: true,
+        }),
+      ],
   enableNativeFramesTracking: !__DEV__ && !isRunningInExpoGo(),
   tracesSampleRate: __DEV__ ? 0 : 1.0,
 
   debug: false,
-  beforeBreadcrumb(breadcrumb) {
-    if (
-      breadcrumb.category === "console" &&
-      typeof breadcrumb.message === "string"
-    ) {
-      breadcrumb.message = breadcrumb.message.replace(/\u001b\[[0-9;]*m/g, "");
-    }
-    return breadcrumb;
-  },
 });
 
 export const unstable_settings = {
@@ -89,6 +112,8 @@ function RootLayout() {
     useSecurityStore();
   const [isReady, setIsReady] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
+  const [showBackupNotice, setShowBackupNotice] = useState(false);
+  const [showMoveBackups, setShowMoveBackups] = useState(false);
   const [themeSynced, setThemeSynced] = useState(false);
   const [showUpdateScreen, setShowUpdateScreen] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
@@ -121,7 +146,12 @@ function RootLayout() {
   // Don't auto-check if update screen is shown or if user has dismissed it
   const { startUpdate } = useInAppUpdates({
     autoCheck:
-      isReady && !showOnboarding && !showUpdateScreen && !hasDismissedUpdate,
+      isReady &&
+      !showOnboarding &&
+      !showBackupNotice &&
+      !showMoveBackups &&
+      !showUpdateScreen &&
+      !hasDismissedUpdate,
     daysBeforePrompt: 0, // Show updates immediately when available
     immediateUpdate: false,
     onUpdateAvailable: handleUpdateAvailable,
@@ -149,6 +179,10 @@ function RootLayout() {
   useEffect(() => {
     const initializeApp = async () => {
       try {
+        // Look for a saved server login before the session check can drop it
+        serverMigrationStorage.detect();
+        useServerMigrationStore.getState().refresh();
+
         // Initialize auth (just sets up listener, doesn't check session)
         const { initialize: initializeAuth, checkSession } =
           useAuthStore.getState();
@@ -167,6 +201,11 @@ function RootLayout() {
         // Load settings first
         await loadSettings();
 
+        // Finish follow-up work if the app was closed right after a restore
+        resumePendingRestore().catch((error) => {
+          logError("Could not resume restore (non-blocking):", error);
+        });
+
         // Get the latest settings after load
         const { settings: loadedSettings } = useSettingsStore.getState();
 
@@ -184,6 +223,10 @@ function RootLayout() {
         // Then check onboarding
         const completed = onboardingStorage.isCompleted();
         setShowOnboarding(!completed);
+        // Asked on every launch until the move is done. It replaces the notice.
+        const moveBackups = completed && serverMigrationStorage.isPending();
+        setShowMoveBackups(moveBackups);
+        setShowBackupNotice(!moveBackups && !backupNoticeStorage.isSeen());
       } catch (error) {
         logError("Error initializing app:", error);
         setThemeSynced(true); // Still mark as synced even on error
@@ -264,7 +307,7 @@ function RootLayout() {
       return;
     }
 
-    if (showOnboarding || showUpdateScreen) {
+    if (showOnboarding || showBackupNotice || showMoveBackups || showUpdateScreen) {
       markInteractive();
       return;
     }
@@ -281,6 +324,8 @@ function RootLayout() {
     isReady,
     themeSynced,
     showOnboarding,
+    showBackupNotice,
+    showMoveBackups,
     showUpdateScreen,
     isLockEnabled,
     isAuthenticated,
@@ -305,26 +350,37 @@ function RootLayout() {
     themeSynced &&
     !isLockScreenActive &&
     !showUpdateScreen &&
+    !showBackupNotice &&
+    !showMoveBackups &&
     !showOnboarding;
 
   // Handle images shared into the app via the OS share sheet. Buffers the
   // shared image until the app is unblocked, then navigates to add-expense.
   useShareIntentHandler(isUnblocked);
 
-  const handleOnboardingComplete = (navigateToCloudBackup?: boolean) => {
-    onboardingStorage.setCompleted();
-    setShowOnboarding(false);
-
-    // Navigate to settings with focus on account section if cloud backup was selected
-    if (navigateToCloudBackup) {
-      // Use setTimeout to ensure navigation happens after onboarding is dismissed
+  const closeBackupNotice = (setUpDrive: boolean) => {
+    backupNoticeStorage.setSeen();
+    setShowBackupNotice(false);
+    if (setUpDrive) {
+      // Opens Settings once the notice that was covering the app has gone
       setTimeout(() => {
         router.push({
           pathname: "/(tabs)/settings",
-          params: { focusAccount: "true" },
+          params: { focusAccount: "drive" },
         });
       }, 100);
     }
+  };
+
+  const closeMoveBackups = () => {
+    backupNoticeStorage.setSeen();
+    useServerMigrationStore.getState().close();
+    setShowMoveBackups(false);
+  };
+
+  const handleOnboardingComplete = () => {
+    onboardingStorage.setCompleted();
+    setShowOnboarding(false);
   };
 
   // Show loading spinner while initializing or syncing theme
@@ -345,7 +401,7 @@ function RootLayout() {
 
   // Show lock screen if security is enabled and user is not authenticated
   // This should be shown BEFORE update screen and onboarding
-  // Only show lock screen when app is active (not when inactive/background - splash overlay handles that)
+  // Only show lock screen when app is active (not when inactive/background)
   // Also ensure app is ready to prevent crashes during initialization
   if (
     isReady &&
@@ -375,9 +431,30 @@ function RootLayout() {
     );
   }
 
+  // People still signed in to the old server are asked to move their backups
+  if (showMoveBackups) {
+    return <MoveBackupsScreen onClose={closeMoveBackups} />;
+  }
+
+  // Tell people once that cloud backup moved, after an update or a new install
+  if (showBackupNotice) {
+    return (
+      <BackupNoticeScreen
+        isExistingUser={!showOnboarding}
+        onSetUpDrive={() => closeBackupNotice(true)}
+        onClose={() => closeBackupNotice(false)}
+      />
+    );
+  }
+
   // Show onboarding if not completed (only after authentication)
   if (showOnboarding) {
-    return <OnboardingScreen onComplete={handleOnboardingComplete} />;
+    return (
+      <>
+        <OnboardingScreen onComplete={handleOnboardingComplete} />
+        <MoveBackupsModal />
+      </>
+    );
   }
 
   // Determine theme: use stored settings if available, otherwise use NativeWind's colorScheme
@@ -419,12 +496,12 @@ function RootLayout() {
                 <StatusBar
                   style={normalizedColorScheme === "dark" ? "light" : "dark"}
                 />
+                <MoveBackupsModal />
               </ThemeProvider>
             </BottomSheetModalProvider>
           </AlertProvider>
         </QueryClientProvider>
       </GestureHandlerRootView>
-      <SplashOverlay />
     </View>
   );
 }
@@ -441,7 +518,10 @@ function RootLayoutWithShareIntent() {
         resetOnBackground: false,
       }}
     >
-      <RootLayout />
+      <View style={{ flex: 1 }}>
+        <RootLayout />
+        <RestoreOverlay />
+      </View>
     </ShareIntentProvider>
   );
 }

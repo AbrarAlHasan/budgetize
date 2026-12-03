@@ -63,7 +63,7 @@ export function useShareIntentHandler(isUnblocked: boolean): void {
 
     if (firstImage?.path) {
       logInfo(
-        `[ShareIntent] received shared image: ${firstImage.fileName ?? firstImage.path} (mime=${firstImage.mimeType ?? "unknown"}, type=${shareIntent.type})`,
+        `[ShareIntent] received shared image (mime=${firstImage.mimeType ?? "unknown"}, type=${shareIntent.type})`,
       );
       setPendingImageUri(firstImage.path);
     } else {
