@@ -2,12 +2,16 @@ import { log, logError } from "@/utils/logger";
 import * as SQLite from "expo-sqlite";
 import { encryptExistingData } from "./003_encrypt_existing_data";
 import { addCurrencyToAccounts } from "./004_add_currency_to_accounts";
-import { makePaymentModeNullable } from "./006_make_payment_mode_nullable";
+import { makePaymentModeNullable, repairTransactionsTable } from "./006_make_payment_mode_nullable";
 import { addExchangesTable } from "./007_add_exchanges_table";
 import { addExchangeInstallmentsTable } from "./008_add_exchange_installments";
 import { addExchangeRemindersTable } from "./009_add_exchange_reminders";
 import { addUpiPreferences } from "./010_add_upi_preferences";
 import { addOpeningBalanceToAccounts } from "./011_add_opening_balance_to_accounts";
+import { addSplitGroups } from "./012_add_split_groups";
+import { addSplitLinks } from "./013_add_split_links";
+import { addSplitGroupSync } from "./014_add_split_group_sync";
+import { addSplitGroupClosed } from "./015_add_split_group_closed";
 
 const INITIAL_SCHEMA_SQL = `
 -- Accounts table
@@ -461,4 +465,74 @@ CREATE INDEX IF NOT EXISTS idx_transactions_type_date ON transactions(type, date
       throw error;
     }
   }
+
+  // Run migration 12 (add group expense tables)
+  if (!appliedVersions.has(12)) {
+    try {
+      await addSplitGroups(db);
+
+      await db.runAsync(
+        "INSERT OR IGNORE INTO schema_migrations (version, name) VALUES (?, ?)",
+        [12, "012_add_split_groups"],
+      );
+
+      log("Migration 012_add_split_groups applied successfully");
+    } catch (error) {
+      logError("Error applying migration 012_add_split_groups:", error);
+      throw error;
+    }
+  }
+
+  // Run migration 13 (add group expense links)
+  if (!appliedVersions.has(13)) {
+    try {
+      await addSplitLinks(db);
+
+      await db.runAsync(
+        "INSERT OR IGNORE INTO schema_migrations (version, name) VALUES (?, ?)",
+        [13, "013_add_split_links"],
+      );
+
+      log("Migration 013_add_split_links applied successfully");
+    } catch (error) {
+      logError("Error applying migration 013_add_split_links:", error);
+      throw error;
+    }
+  }
+
+  // Run migration 14 (add group sync)
+  if (!appliedVersions.has(14)) {
+    try {
+      await addSplitGroupSync(db);
+
+      await db.runAsync(
+        "INSERT OR IGNORE INTO schema_migrations (version, name) VALUES (?, ?)",
+        [14, "014_add_split_group_sync"],
+      );
+
+      log("Migration 014_add_split_group_sync applied successfully");
+    } catch (error) {
+      logError("Error applying migration 014_add_split_group_sync:", error);
+      throw error;
+    }
+  }
+
+  // Run migration 15 (add closing a group)
+  if (!appliedVersions.has(15)) {
+    try {
+      await addSplitGroupClosed(db);
+
+      await db.runAsync(
+        "INSERT OR IGNORE INTO schema_migrations (version, name) VALUES (?, ?)",
+        [15, "015_add_split_group_closed"],
+      );
+
+      log("Migration 015_add_split_group_closed applied successfully");
+    } catch (error) {
+      logError("Error applying migration 015_add_split_group_closed:", error);
+      throw error;
+    }
+  }
+
+  await repairTransactionsTable(db);
 }

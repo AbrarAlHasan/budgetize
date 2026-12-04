@@ -43,7 +43,8 @@ export async function isDatabaseEmpty(): Promise<boolean> {
   const row = await db.getFirstAsync<{ total: number }>(
     `SELECT (SELECT COUNT(*) FROM accounts)
           + (SELECT COUNT(*) FROM transactions)
-          + (SELECT COUNT(*) FROM exchanges) AS total`,
+          + (SELECT COUNT(*) FROM exchanges)
+          + (SELECT COUNT(*) FROM split_groups) AS total`,
   );
   return !row || row.total === 0;
 }

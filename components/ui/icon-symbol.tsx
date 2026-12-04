@@ -31,6 +31,7 @@ const MAPPING = {
   "doc.text.fill": "description",
   "gearshape.fill": "settings",
   "arrow.left.arrow.right.circle.fill": "compare-arrows",
+  "person.2.fill": "people",
 } as IconMapping;
 
 /**

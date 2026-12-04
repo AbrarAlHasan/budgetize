@@ -1,3 +1,4 @@
+import { confirmDeleteTransaction } from '@/components/split/linked-transaction';
 import { TransactionActionsBottomSheet, TransactionActionsBottomSheetRef } from '@/components/transaction-actions-bottom-sheet';
 import { useDeleteTransaction } from '@/hooks/queries/use-transactions';
 import { transactionTagRepository } from '@/repositories/transaction-tag.repository';
@@ -8,7 +9,6 @@ import { format } from 'date-fns';
 import { router } from 'expo-router';
 import { useRef } from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
-import { confirm } from '@/store/confirm-store';
 import { toast } from '@/store/toast-store';
 
 interface TransactionItemProps {
@@ -77,18 +77,12 @@ export function TransactionItem({
   const handleDelete = () => {
     actionsBottomSheetRef.current?.dismiss();
     
-    confirm({
-      title: 'Delete Transaction',
-      message: 'Are you sure you want to delete this transaction?',
-      confirmLabel: 'Delete',
-      destructive: true,
-      onConfirm: async () => {
-        try {
-          await deleteTransaction.mutateAsync(id);
-        } catch (error) {
-          toast.error('Failed to delete transaction');
-        }
-      },
+    confirmDeleteTransaction(id, async () => {
+      try {
+        await deleteTransaction.mutateAsync(id);
+      } catch (error) {
+        toast.error('Failed to delete transaction');
+      }
     });
   };
 

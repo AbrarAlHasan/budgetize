@@ -70,6 +70,7 @@ const OBSERVE_FILTERED_PARAMS = [
   "tagIds",
   "bank",
   "fileUri",
+  "value",
 ];
 
 Observe.configure({
@@ -494,6 +495,10 @@ function RootLayout() {
                   name="(tabs)"
                   options={{ headerShown: false }}
                 />
+                {/* Split Orb screens draw their own coloured header. */}
+                {["groups/[id]", "groups/edit", "groups/expense", "groups/sync", "groups/share"].map((name) => (
+                  <Stack.Screen key={name} name={name} options={{ headerShown: false }} />
+                ))}
                 <Stack.Screen
                   name="modal"
                   options={{ presentation: "modal", title: "Modal" }}

@@ -20,8 +20,9 @@ export class TestDatabase {
     return this.raw.prepare(source).all(...params).map((row) => ({ ...row })) as T[];
   }
 
-  async runAsync(source: string, params: SqlValue[] = []): Promise<void> {
-    this.raw.prepare(source).run(...params);
+  async runAsync(source: string, params: SqlValue[] = []) {
+    const result = this.raw.prepare(source).run(...params);
+    return { lastInsertRowId: Number(result.lastInsertRowid), changes: Number(result.changes) };
   }
 
   async prepareAsync(source: string) {

@@ -1,10 +1,11 @@
 import { DecryptedAccount } from "@/db/schema/types";
 import { useAccountMonthlyData } from "@/hooks/queries/use-account-monthly-data";
 import { useAccountOverview } from "@/hooks/queries/use-account-summary";
+import type { AccountAdjustment } from "@/repositories/split-link.repository";
 import { useUIStore } from "@/store/ui-store";
 import { format, parseISO } from "date-fns";
 import { router } from "expo-router";
-import React from "react";
+import React, { useState } from "react";
 import { ActivityIndicator, Text, TouchableOpacity, View } from "react-native";
 
 const CARD_SHADOW = {
@@ -22,6 +23,7 @@ export function AccountSummary({ account }: { account: DecryptedAccount }) {
     isError,
     incomeEnabled,
     opening,
+    adjusted,
     balance,
     creditLimit,
     formatAmount,
@@ -55,7 +57,7 @@ export function AccountSummary({ account }: { account: DecryptedAccount }) {
   // For a credit card the bar shows the limit in use, otherwise the money spent
   // Without income (card payments included) neither percentage would be true
   const barTotal = incomeEnabled
-    ? (creditLimit ?? data.income + Math.max(opening, 0))
+    ? (creditLimit ?? Math.max(data.income + Math.max(opening, 0) + adjusted, 0))
     : 0;
   const barUsed =
     creditLimit === null
@@ -146,6 +148,14 @@ export function AccountSummary({ account }: { account: DecryptedAccount }) {
           </TouchableOpacity>
         )}
 
+        {incomeEnabled && data.adjustments.length > 0 && (
+          <GroupAdjustments
+            items={data.adjustments}
+            total={adjusted}
+            formatAmount={formatAmount}
+          />
+        )}
+
         {creditLimit !== null && (
           <View className="mt-4 flex-row justify-between">
             <Text className="text-sm text-gray-500 dark:text-gray-400">
@@ -203,6 +213,62 @@ export function AccountSummary({ account }: { account: DecryptedAccount }) {
           <Text className="font-semibold text-white">Add Transaction</Text>
         </TouchableOpacity>
       </View>
+    </View>
+  );
+}
+
+/** Explains the part of the balance that no transaction accounts for. */
+function GroupAdjustments({
+  items,
+  total,
+  formatAmount,
+}: {
+  items: AccountAdjustment[];
+  total: number;
+  formatAmount: (amount: number) => string;
+}) {
+  const [open, setOpen] = useState(false);
+  const signed = (amount: number) =>
+    `${amount > 0 ? "+" : ""}${formatAmount(amount)}`;
+  return (
+    <View className="mt-4">
+      <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen((value) => !value)}
+        className="min-h-11 flex-row items-center justify-between gap-3"
+      >
+        <View className="flex-1">
+          <Text className="text-sm text-gray-500 dark:text-gray-400">
+            Group adjustments {open ? "▴" : "▾"}
+          </Text>
+          <Text className="text-xs text-gray-500 dark:text-gray-400">
+            Changes the balance, not spending
+          </Text>
+        </View>
+        <Text className="text-sm font-semibold text-gray-900 dark:text-gray-100">
+          {signed(total)}
+        </Text>
+      </TouchableOpacity>
+      {open &&
+        items.map((item) => (
+          <View
+            key={item.id}
+            className="mt-2 flex-row justify-between gap-3 border-t border-gray-100 pt-2 dark:border-gray-800"
+          >
+            <View className="flex-1">
+              <Text className="text-sm text-gray-800 dark:text-gray-200">
+                {item.label}
+              </Text>
+              <Text className="text-xs text-gray-500 dark:text-gray-400">
+                {format(parseISO(item.date), "dd MMM yyyy")}
+              </Text>
+            </View>
+            <Text className="text-sm text-gray-800 dark:text-gray-200">
+              {signed(item.amount)}
+            </Text>
+          </View>
+        ))}
     </View>
   );
 }

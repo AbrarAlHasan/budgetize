@@ -24,7 +24,8 @@ registerHooks({
     } else if (specifier.startsWith(".") && context.parentURL?.endsWith(".ts")) {
       base = path.resolve(path.dirname(fileURLToPath(context.parentURL)), specifier);
     }
-    if (base && !path.extname(base) && existsSync(`${base}.ts`)) {
+    // Names such as "base.repository" look like they have an extension already
+    if (base && existsSync(`${base}.ts`)) {
       return { url: pathToFileURL(`${base}.ts`).href, shortCircuit: true };
     }
     return nextResolve(specifier, context);

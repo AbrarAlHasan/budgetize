@@ -18,6 +18,12 @@ export async function clearDatabase(): Promise<void> {
     "exchange_installments",
     "exchange_reminders",
     "upi_preferences",
+    "split_groups",
+    "split_members",
+    "split_expenses",
+    "split_shares",
+    "split_settlements",
+    "split_links",
   ];
 
   // Use transaction for atomicity

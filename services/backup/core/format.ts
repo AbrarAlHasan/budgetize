@@ -147,7 +147,11 @@ export async function decodeBackup(
   if (!isObject(tables) || !isObject(settings)) {
     throw corrupt();
   }
-  for (const { name } of TABLES) {
+  for (const { name, since } of TABLES) {
+    if (since && manifest.schemaVersion < since && tables[name] === undefined) {
+      tables[name] = [];
+      continue;
+    }
     const rows = tables[name];
     if (!Array.isArray(rows) || !rows.every(isObject) || rows.length !== manifest.counts?.[name]) {
       throw corrupt();

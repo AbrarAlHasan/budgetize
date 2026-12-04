@@ -4,11 +4,13 @@ import {
 } from "@/components/add-tag-bottom-sheet";
 import { DatePicker } from "@/components/date-picker";
 import { ExtractFromImageBar } from "@/components/extract-from-image-bar";
+import { confirmDeleteTransaction, LinkedBanner } from "@/components/split/linked-transaction";
 import { TagChip } from "@/components/tag-chip";
 import { BottomSheetSelect } from "@/components/ui/bottom-sheet-select";
 import { Card } from "@/components/ui/card";
 import { TransactionType } from "@/db/schema/types";
 import { useAccounts } from "@/hooks/queries/use-accounts";
+import { useTransactionLink } from "@/hooks/queries/use-split-groups";
 import { useCategories } from "@/hooks/queries/use-categories";
 import { useTags, useTagsForTransaction } from "@/hooks/queries/use-tags";
 import {
@@ -42,7 +44,6 @@ import {
     View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { confirm } from "@/store/confirm-store";
 import { toast } from "@/store/toast-store";
 
 export default function AddTransactionScreen() {
@@ -72,6 +73,11 @@ export default function AddTransactionScreen() {
   const { data: transaction, isLoading: isLoadingTransaction } = useTransaction(
     transactionId || 0,
   );
+
+  // A record that still follows its group has some fields the group owns
+  const { data: groupLink } = useTransactionLink(transactionId || 0);
+  const following = groupLink?.following ? groupLink : null;
+  const amountLocked = !!following?.sameCurrency;
 
   const { data: accounts } = useAccounts();
   const { data: tags } = useTags();
@@ -419,20 +425,14 @@ export default function AddTransactionScreen() {
   const handleDelete = () => {
     if (!isEditMode || !transactionId) return;
 
-    confirm({
-      title: "Delete Transaction",
-      message: "Are you sure you want to delete this transaction?",
-      confirmLabel: "Delete",
-      destructive: true,
-      onConfirm: async () => {
-        try {
-          await deleteTransaction.mutateAsync(transactionId);
-          toast.success("Transaction deleted");
-          router.back();
-        } catch (error) {
-          toast.error("Failed to delete transaction");
-        }
-      },
+    confirmDeleteTransaction(transactionId, async () => {
+      try {
+        await deleteTransaction.mutateAsync(transactionId);
+        toast.success("Transaction deleted");
+        router.back();
+      } catch (error) {
+        toast.error("Failed to delete transaction");
+      }
     });
   };
 
@@ -465,6 +465,10 @@ export default function AddTransactionScreen() {
   };
 
   const handleFocusAmount = () => {
+    if (amountLocked) {
+      toast.info("Change the amount in the group");
+      return;
+    }
     amountInputRef.current?.focus();
   };
 
@@ -538,8 +542,12 @@ export default function AddTransactionScreen() {
             />
           )}
 
+          {groupLink && (following || groupLink.paused) && transactionId && (
+            <LinkedBanner link={groupLink} transactionId={transactionId} />
+          )}
+
           {/* Type Selector */}
-          {settings.incomeCalculationEnabled && (
+          {settings.incomeCalculationEnabled && !following && (
             <View className="px-4 pt-6 mb-6">
               <View className="flex-row gap-3">
                 <TouchableOpacity
@@ -655,6 +663,7 @@ export default function AddTransactionScreen() {
                   {/* Hidden Amount Input */}
                   <TextInput
                     ref={amountInputRef}
+                    editable={!amountLocked}
                     value={amount}
                     onChangeText={handleAmountChange}
                     placeholder="0.00"
@@ -755,6 +764,10 @@ export default function AddTransactionScreen() {
                 <TouchableOpacity
                   onPress={() => {
                     handleBlurAmount();
+                    if (following) {
+                      toast.info("Change the date in the group");
+                      return;
+                    }
                     datePickerRef.current?.open();
                   }}
                   className="flex-row items-center justify-between py-4"
@@ -772,7 +785,7 @@ export default function AddTransactionScreen() {
                       </Text>
                     </View>
                   </View>
-                  <Ionicons name="chevron-forward" size={20} color="#9CA3AF" />
+                  <Ionicons name={following ? "lock-closed" : "chevron-forward"} size={20} color="#9CA3AF" />
                 </TouchableOpacity>
               </View>
             </Card>

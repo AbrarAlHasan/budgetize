@@ -289,3 +289,96 @@ export interface UpsertUpiPreferenceInput {
   payment_mode?: string | null;
   tag_ids?: number[];
 }
+
+// Group expenses. Money is an integer in the group currency's smallest unit.
+
+export interface SplitMember {
+  id: number;
+  name: string;
+  isMe: boolean;
+}
+
+export interface SplitExpense {
+  id: number;
+  title: string;
+  amount: number;
+  paidByMemberId: number;
+  date: string; // yyyy-MM-dd
+  splitType: "equal" | "exact" | "shares";
+  note: string | null;
+  shares: { memberId: number; weight: number; amount: number }[];
+}
+
+export interface SplitSettlement {
+  id: number;
+  fromMemberId: number;
+  toMemberId: number;
+  amount: number;
+  date: string; // yyyy-MM-dd
+}
+
+export interface SplitGroupSync {
+  /** "paused" leaves the user's expenses alone until sync is started again. */
+  state: "off" | "on" | "paused";
+  /** The account and rate new records are made with. */
+  accountId: number | null;
+  baseCurrency: string | null;
+  rate: number | null;
+}
+
+export interface SplitSyncResult {
+  added: number;
+  updated: number;
+  removed: number;
+}
+
+export interface SplitGroup {
+  sync: SplitGroupSync;
+  /** Set when the group is finished: it is kept, read-only, until reopened. */
+  closedAt: string | null;
+  id: number;
+  name: string;
+  currency: string;
+  members: SplitMember[];
+  expenses: SplitExpense[];
+  settlements: SplitSettlement[];
+}
+
+export interface SaveSplitGroupInput {
+  id?: number;
+  name: string;
+  currency: string;
+  members: { id?: number; name: string; isMe: boolean }[];
+}
+
+/** `undefined` leaves an existing link as it is; `null` removes it and what it recorded. */
+export type SplitLinkChoice = { accountId: number; baseCurrency: string; rate: number } | null | undefined;
+
+export type SaveSplitExpenseInput = Omit<SplitExpense, "id"> & {
+  id?: number;
+  groupId: number;
+  link?: SplitLinkChoice;
+};
+
+export type SaveSplitSettlementInput = Omit<SplitSettlement, "id"> & {
+  groupId: number;
+  link?: SplitLinkChoice;
+};
+
+/** A group entry as recorded in the user's accounts. Amounts are in `baseCurrency`. */
+export interface SplitLink {
+  id: number;
+  expenseId: number | null;
+  settlementId: number | null;
+  /** False when there is no transaction, or it was removed because the share is zero. */
+  hasTransaction: boolean;
+  /** Kept while the share is zero, so the same transaction can come back. */
+  transactionId: number | null;
+  accountId: number;
+  baseCurrency: string;
+  rate: number;
+  /** Changes the account balance without counting as income or spending. */
+  adjustment: number;
+  /** The note last written to the transaction. */
+  note: string | null;
+}

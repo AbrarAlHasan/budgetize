@@ -11,6 +11,7 @@ import {
     DummyDataSizeBottomSheet,
     DummyDataSizeBottomSheetRef,
 } from "@/components/dummy-data-size-bottom-sheet";
+import { OrbIcon, SPLIT_ORB } from "@/components/split/orb-icon";
 import { PinScreen } from "@/components/security/pin-screen";
 import { TagChip } from "@/components/tag-chip";
 import {
@@ -77,6 +78,8 @@ export default function SettingsScreen() {
     updateCurrency,
     updateTheme,
     updateExchangeEnabled,
+    updateGroupsEnabled,
+    updateSplitOrbIntroSeen,
     updateDefaultTagIds,
   } = useSettingsStore();
   const { checkAndPromptUpdate } = useInAppUpdates({ autoCheck: false });
@@ -227,13 +230,14 @@ export default function SettingsScreen() {
     confirm({
       title: "Reset Onboarding",
       message:
-        "This will reset the onboarding screens. You'll need to restart the app to see them again.",
+        "This will show the welcome screens and the Split Orb introduction again. You'll need to restart the app to see the welcome screens.",
       confirmLabel: "Reset",
       destructive: true,
       onConfirm: () => {
         onboardingStorage.reset();
         backupNoticeStorage.reset();
-        toast.success("Onboarding reset", "Close and restart the app to see the onboarding screens again.");
+        updateSplitOrbIntroSeen(false);
+        toast.success("Onboarding reset", "Restart the app for the welcome screens. The Split Orb introduction shows when you open its tab.");
       },
     });
   };
@@ -973,6 +977,46 @@ export default function SettingsScreen() {
                     <Text className="text-sm text-green-800 dark:text-green-200 flex-1">
                       Exchange feature is enabled. You can now track money
                       you've lent to others or borrowed from others.
+                    </Text>
+                  </View>
+                )}
+              </View>
+            </Card>
+
+            {/* Split Orb (group expenses) toggle */}
+            <Card className="mb-4">
+              <View className="mb-4">
+                <View className="flex-row items-center justify-between">
+                  <View className="flex-1">
+                    <View className="flex-row items-center">
+                      <View className="mr-2">
+                        <OrbIcon size={18} color="#3B82F6" />
+                      </View>
+                      <Text className="text-base font-medium text-gray-900 dark:text-gray-100">
+                        {SPLIT_ORB.name}
+                      </Text>
+                    </View>
+                    <Text className="text-sm text-gray-500 dark:text-gray-400 mt-0.5 ml-7">
+                      {SPLIT_ORB.tagline}
+                    </Text>
+                  </View>
+                  <Switch
+                    onValueChange={updateGroupsEnabled}
+                    value={settings.groupsEnabled}
+                    trackColor={{ false: "#D1D5DB", true: "#3B82F6" }}
+                    thumbColor="#FFFFFF"
+                  />
+                </View>
+                {settings.groupsEnabled && (
+                  <View className="mt-2 p-3 bg-green-50 dark:bg-green-900/20 rounded-lg flex-row items-start">
+                    <Ionicons
+                      name="checkmark-circle"
+                      size={18}
+                      color="#10B981"
+                      style={{ marginRight: 8, marginTop: 2 }}
+                    />
+                    <Text className="text-sm text-green-800 dark:text-green-200 flex-1">
+                      {SPLIT_ORB.name} is on. Your groups are in the {SPLIT_ORB.name} tab.
                     </Text>
                   </View>
                 )}

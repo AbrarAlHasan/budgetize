@@ -2,6 +2,7 @@ import { DecryptedAccount } from '@/db/schema/types';
 import { useSettingsStore } from '@/store/settings-store';
 import { accountBalance } from '@/utils/account-balance';
 import { getCurrencySymbol } from '@/utils/currencies';
+import { findAccountAdjustments, type AccountAdjustment } from '@/repositories/split-link.repository';
 import { transactionRepository } from '@/repositories/transaction.repository';
 import { logPerformance } from '@/utils/logger';
 import { useQuery } from '@tanstack/react-query';
@@ -12,6 +13,8 @@ export interface AccountSummaryData {
   count: number;
   firstDate: string | null;
   lastDate: string | null;
+  /** Balance-only changes from group expenses, newest first */
+  adjustments: AccountAdjustment[];
 }
 
 /** All-time totals for one account */
@@ -22,9 +25,10 @@ export function useAccountSummary(accountId: number) {
     queryFn: async (): Promise<AccountSummaryData> => {
       const startTime = Date.now();
 
-      const [breakdown, bounds] = await Promise.all([
+      const [breakdown, bounds, adjustments] = await Promise.all([
         transactionRepository.calculateAccountBreakdown({ accountId }),
         transactionRepository.findDateBoundsForAccount(accountId),
+        findAccountAdjustments(accountId),
       ]);
       const totals = breakdown[0];
 
@@ -36,6 +40,7 @@ export function useAccountSummary(accountId: number) {
         count: totals?.count ?? 0,
         firstDate: bounds.first,
         lastDate: bounds.last,
+        adjustments,
       };
     },
     staleTime: 5 * 60 * 1000,
@@ -51,7 +56,8 @@ export function useAccountOverview(account: DecryptedAccount) {
   const { data, isError } = useAccountSummary(account.id);
 
   const opening = account.opening_balance ?? 0;
-  const balance = accountBalance(opening, data?.income ?? 0, data?.expenses ?? 0);
+  const adjusted = data?.adjustments.reduce((sum, a) => sum + a.amount, 0) ?? 0;
+  const balance = accountBalance(opening, data?.income ?? 0, data?.expenses ?? 0, adjusted);
   const creditLimit =
     account.type === 'credit' && account.credit_limit ? account.credit_limit : null;
 
@@ -67,5 +73,5 @@ export function useAccountOverview(account: DecryptedAccount) {
       { minimumFractionDigits: 2, maximumFractionDigits: 2 },
     )}`;
 
-  return { data, isError, incomeEnabled, opening, balance, creditLimit, headline, formatAmount };
+  return { data, isError, incomeEnabled, opening, adjusted, balance, creditLimit, headline, formatAmount };
 }
