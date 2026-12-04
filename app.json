@@ -2,7 +2,7 @@
   "expo": {
     "name": "Budgetize",
     "slug": "budgetize",
-    "version": "1.0.18",
+    "version": "1.0.19",
     "orientation": "portrait",
     "icon": "./assets/app-icons/ios-icon.png",
     "scheme": "com.budgetize.app",
@@ -42,7 +42,7 @@
       "softwareKeyboardLayoutMode": "pan",
       "package": "com.budgetize.app",
       "googleServicesFile": "./google-services.json",
-      "versionCode": 61
+      "versionCode": 62
     },
     "web": {
       "output": "static",
@@ -130,9 +130,9 @@
         }
       ],
       [
-        "@react-native-google-signin/google-signin",
+        "react-native-nitro-google-signin",
         {
-          "iosUrlScheme": "com.googleusercontent.apps.992503429521-t5lvig90604vitb0tbk9es2bsm6puvrv"
+          "iosUrlScheme": "com.googleusercontent.apps.992503429521-uflclct9vo4b935nkqop723n2vlaf37i"
         }
       ]
     ],
@@ -146,7 +146,8 @@
         "projectId": "2b25d1c5-c3e0-4c9a-b902-31bd8c8f2dae"
       },
       "googleClientId": "992503429521-t5lvig90604vitb0tbk9es2bsm6puvrv.apps.googleusercontent.com",
-      "googleDriveIosClientId": "992503429521-t5lvig90604vitb0tbk9es2bsm6puvrv.apps.googleusercontent.com"
+      "googleWebClientId": "992503429521-daoi4o0ihmgq2mifl91f39bn3nsl94nr.apps.googleusercontent.com",
+      "googleIosClientId": "992503429521-uflclct9vo4b935nkqop723n2vlaf37i.apps.googleusercontent.com"
     },
     "owner": "abrarhasanprogrammer",
     "runtimeVersion": {

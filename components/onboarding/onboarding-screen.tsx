@@ -120,7 +120,12 @@ export function OnboardingScreen({ onComplete }: OnboardingScreenProps) {
       ) : step === "restore" ? (
         <RestoreStep busy={busySource} onSelect={selectSource} onBack={goBack} />
       ) : (
-        <DriveRestoreStep onRestored={() => onComplete()} onBack={goBack} />
+        <DriveRestoreStep
+          onRestored={() => onComplete()}
+          onSkip={startFresh}
+          isSkipping={isStarting}
+          onBack={goBack}
+        />
       )}
     </Animated.View>
   );

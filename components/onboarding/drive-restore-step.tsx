@@ -27,9 +27,14 @@ function describe(file: DriveFile, isLatest: boolean): string {
 
 export function DriveRestoreStep({
   onRestored,
+  onSkip,
+  isSkipping,
   onBack,
 }: {
   onRestored: () => void;
+  /** Leaves onboarding as a new user would, without restoring anything. */
+  onSkip: () => void;
+  isSkipping: boolean;
   onBack: () => void;
 }) {
   const theme = useOnboardingTheme();
@@ -102,7 +107,7 @@ export function DriveRestoreStep({
     });
   };
 
-  const isBusy = restoringId !== null || isSwitching;
+  const isBusy = restoringId !== null || isSwitching || isSkipping;
   const hasList = !error && backups !== null && backups.length > 0;
 
   return (
@@ -115,18 +120,26 @@ export function DriveRestoreStep({
         />
       }
       footer={
-        error || backups !== null ? (
-          <>
-            {error ? <OnboardingButton label="Try again" onPress={reload} disabled={isBusy} /> : null}
+        <>
+          {error ? <OnboardingButton label="Try again" onPress={reload} disabled={isBusy} /> : null}
+          <OnboardingButton
+            label="Continue without restoring"
+            variant={!error && backups?.length === 0 ? "primary" : "secondary"}
+            onPress={onSkip}
+            busy={isSkipping}
+            disabled={isBusy}
+            testID="onboarding-skip-restore"
+          />
+          {error || backups !== null ? (
             <OnboardingButton
               label="Use another Google account"
-              variant="secondary"
+              variant="plain"
               onPress={switchAccount}
               busy={isSwitching}
               disabled={isBusy}
             />
-          </>
-        ) : undefined
+          ) : null}
+        </>
       }
     >
       <View style={styles.top} />

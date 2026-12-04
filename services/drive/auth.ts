@@ -1,6 +1,11 @@
-import { GoogleSignin, isErrorWithCode, statusCodes } from "@react-native-google-signin/google-signin";
 import Constants from "expo-constants";
 import { Platform } from "react-native";
+import {
+  GoogleOneTapSignIn,
+  isErrorWithCode,
+  isSuccessResponse,
+  statusCodes,
+} from "react-native-nitro-google-signin";
 
 import { DriveError } from "@/services/drive/errors";
 import { logError } from "@/utils/logger";
@@ -14,11 +19,15 @@ function configure(): void {
   if (configured) {
     return;
   }
-  GoogleSignin.configure({
+  const extra = Constants.expoConfig?.extra;
+  const webClientId = extra?.googleWebClientId as string | undefined;
+  if (!webClientId) {
+    throw new DriveError("setup", "Google web client ID is missing");
+  }
+  GoogleOneTapSignIn.configure({
+    webClientId,
+    iosClientId: extra?.googleIosClientId as string | undefined,
     scopes: [DRIVE_SCOPE],
-    iosClientId:
-      process.env.EXPO_PUBLIC_IOS_GOOGLE_CLIENT_ID ||
-      (Constants.expoConfig?.extra?.googleDriveIosClientId as string | undefined),
   });
   configured = true;
 }
@@ -32,11 +41,14 @@ function toDriveError(error: unknown): DriveError {
     if (error.code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE) {
       return new DriveError("setup", "Google Play services are unavailable");
     }
-    // 10 is Android's DEVELOPER_ERROR: package name or SHA-1 not registered.
-    if (String(error.code) === "10") {
-      return new DriveError("setup", "code 10");
+    // Android: package name or SHA-1 not registered, or wrong web client ID.
+    if (error.code === statusCodes.DEVELOPER_ERROR) {
+      return new DriveError("setup", "developer error");
     }
-    if (String(error.code) === "7") {
+    if (error.code === statusCodes.SIGN_IN_REQUIRED) {
+      return new DriveError("signed_out");
+    }
+    if (/network/i.test(error.message)) {
       return new DriveError("offline");
     }
   }
@@ -44,30 +56,35 @@ function toDriveError(error: unknown): DriveError {
 }
 
 function hasDriveScope(): boolean {
-  return GoogleSignin.getCurrentUser()?.scopes.includes(DRIVE_SCOPE) ?? false;
+  return GoogleOneTapSignIn.getCurrentUser()?.scopes.includes(DRIVE_SCOPE) ?? false;
 }
 
 /** Interactive sign-in. Resolves null if the user cancels. */
 export async function connectDrive(): Promise<{ email: string } | null> {
   try {
     configure();
-    if (Platform.OS === "android") {
-      await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
-    }
-    const response = await GoogleSignin.signIn();
-    if (response.type !== "success") {
+    await GoogleOneTapSignIn.checkPlayServices();
+    const response = await GoogleOneTapSignIn.presentExplicitSignIn();
+    if (response.type === "cancelled") {
       return null;
     }
-    // Google lets users untick individual permissions.
+    if (!isSuccessResponse(response)) {
+      throw new DriveError("request", "no Google account was returned");
+    }
+    // Signing in does not grant Drive access on Android, and Google lets users untick it.
     if (!hasDriveScope()) {
-      await GoogleSignin.addScopes({ scopes: [DRIVE_SCOPE] });
+      await GoogleOneTapSignIn.requestScopes([DRIVE_SCOPE]);
     }
     if (!hasDriveScope()) {
-      await GoogleSignin.signOut();
+      await GoogleOneTapSignIn.signOut();
       throw new DriveError("permission");
     }
-    return { email: response.data.user.email };
+    return { email: response.data.user.email ?? "" };
   } catch (error) {
+    if (isErrorWithCode(error) && error.code === statusCodes.SIGN_IN_CANCELLED) {
+      await GoogleOneTapSignIn.signOut();
+      return null;
+    }
     throw toDriveError(error);
   }
 }
@@ -75,26 +92,26 @@ export async function connectDrive(): Promise<{ email: string } | null> {
 export async function getAccessToken(): Promise<string> {
   try {
     configure();
-    if (!GoogleSignin.getCurrentUser()) {
-      const response = await GoogleSignin.signInSilently();
-      if (response.type !== "success") {
+    if (!GoogleOneTapSignIn.getCurrentUser()) {
+      // iOS restores the session silently. Android keeps it stored, and signIn() there shows UI.
+      if (Platform.OS !== "ios" || !isSuccessResponse(await GoogleOneTapSignIn.signIn())) {
         throw new DriveError("signed_out");
       }
     }
-    return (await GoogleSignin.getTokens()).accessToken;
+    return (await GoogleOneTapSignIn.getTokens()).accessToken;
   } catch (error) {
     throw toDriveError(error);
   }
 }
 
 export async function discardAccessToken(token: string): Promise<void> {
-  await GoogleSignin.clearCachedAccessToken(token);
+  await GoogleOneTapSignIn.clearCachedAccessToken(token);
 }
 
 export async function disconnectDrive(): Promise<void> {
   try {
     configure();
-    await GoogleSignin.signOut();
+    await GoogleOneTapSignIn.signOut();
   } catch (error) {
     throw toDriveError(error);
   }
