@@ -326,7 +326,7 @@ test("20,000 transactions survive a round trip", async () => {
   const loaded = await decodeBackup(bytes, sha256);
   await restore(target, loaded, key);
   assert.equal((await snapshot(target, key)).transactions.length, 20_000);
-  assert.equal(TABLES.length, 9);
+  assert.equal(TABLES.length, 15);
 });
 
 test("retention keeps the newest five and the fullest backup", () => {

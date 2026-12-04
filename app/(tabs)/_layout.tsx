@@ -16,6 +16,9 @@ export default function TabLayout() {
       screenOptions={{
         tabBarActiveTintColor: Colors[colorScheme].tint,
         headerShown: false,
+        // Icons only: seven labels do not fit. Titles still name each tab to VoiceOver
+        tabBarShowLabel: false,
+        tabBarIconStyle: { marginTop: 6 },
         tabBarButton: HapticTab,
         tabBarInactiveTintColor: Colors[colorScheme].tabIconDefault,
         tabBarStyle: {
@@ -61,6 +64,16 @@ export default function TabLayout() {
               name="arrow.left.arrow.right.circle.fill"
               color={color}
             />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="groups"
+        options={{
+          title: "Groups",
+          href: settings.groupsEnabled ? undefined : null,
+          tabBarIcon: ({ color }) => (
+            <IconSymbol size={28} name="person.2.fill" color={color} />
           ),
         }}
       />

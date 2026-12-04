@@ -1,10 +1,10 @@
+import { confirmDeleteTransaction } from '@/components/split/linked-transaction';
 import { useRef, useCallback, useState } from 'react';
 import { router } from 'expo-router';
 import { useDeleteTransaction } from '@/hooks/queries/use-transactions';
 import { transactionRepository } from '@/repositories/transaction.repository';
 import { transactionTagRepository } from '@/repositories/transaction-tag.repository';
 import { TransactionActionsBottomSheetRef } from '@/components/transaction-actions-bottom-sheet';
-import { confirm } from '@/store/confirm-store';
 import { toast } from '@/store/toast-store';
 
 export function useTransactionActions() {
@@ -31,18 +31,12 @@ export function useTransactionActions() {
     const transactionId = selectedTransactionId;
     setSelectedTransactionId(null);
     
-    confirm({
-      title: 'Delete Transaction',
-      message: 'Are you sure you want to delete this transaction?',
-      confirmLabel: 'Delete',
-      destructive: true,
-      onConfirm: async () => {
-        try {
-          await deleteTransaction.mutateAsync(transactionId);
-        } catch (error) {
-          toast.error('Failed to delete transaction');
-        }
-      },
+    confirmDeleteTransaction(transactionId, async () => {
+      try {
+        await deleteTransaction.mutateAsync(transactionId);
+      } catch (error) {
+        toast.error('Failed to delete transaction');
+      }
     });
   }, [selectedTransactionId, deleteTransaction]);
 

@@ -87,6 +87,7 @@ export function useDeleteAccount() {
     mutationFn: (id: number) => accountRepository.delete(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.all });
+      queryClient.invalidateQueries({ queryKey: ['split-groups'] });
     },
   });
 }

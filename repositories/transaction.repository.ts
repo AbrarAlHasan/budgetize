@@ -1,4 +1,4 @@
-import {
+import type {
   CreateTransactionInput,
   Transaction,
   UpdateTransactionInput,
@@ -13,6 +13,7 @@ import {
 import { logError } from "@/utils/logger";
 import { transactionMatchesSearch } from "@/utils/transaction-search";
 import { BaseRepository } from "./base.repository";
+import { onTransactionEdited, removeTransactionLinks } from "./split-link.repository";
 import { transactionTagRepository } from "./transaction-tag.repository";
 
 export class TransactionRepository extends BaseRepository<Transaction> {
@@ -223,6 +224,9 @@ export class TransactionRepository extends BaseRepository<Transaction> {
         throw new Error("Transaction not found");
       }
 
+      // Refuses changes a group owns, and keeps the group record in step
+      await onTransactionEdited(db, new Date().toISOString(), existing, input);
+
       // Prepare update data
       const updateData: any = {};
 
@@ -283,6 +287,20 @@ export class TransactionRepository extends BaseRepository<Transaction> {
       throw new Error(
         error instanceof Error ? error.message : "Failed to update transaction"
       );
+    }
+  }
+
+  /** Also ends any link to a group entry, including its balance change. */
+  async delete(id: number): Promise<void> {
+    const db = await getDatabase();
+    await db.execAsync("BEGIN TRANSACTION");
+    try {
+      await removeTransactionLinks(db, new Date().toISOString(), id);
+      await super.delete(id);
+      await db.execAsync("COMMIT");
+    } catch (error) {
+      await db.execAsync("ROLLBACK");
+      throw error;
     }
   }
 

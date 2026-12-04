@@ -1,5 +1,5 @@
 import { BaseRepository } from './base.repository';
-import { TransactionTag } from '@/db/schema/types';
+import type { TransactionTag } from '@/db/schema/types';
 import { getDatabase } from '@/db/sqlite/db';
 
 export class TransactionTagRepository {

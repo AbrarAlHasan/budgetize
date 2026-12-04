@@ -348,6 +348,8 @@ export function useUpdateTransaction() {
     onSuccess: async (data) => {
       // Invalidate all transaction-related queries
       await Promise.all([
+        // A linked transaction changes its group record too
+        queryClient.invalidateQueries({ queryKey: ['split-groups'] }),
         // All transaction queries
         queryClient.invalidateQueries({ queryKey: QUERY_KEYS.all }),
         queryClient.invalidateQueries({ queryKey: QUERY_KEYS.detail(data.id) }),
@@ -379,6 +381,8 @@ export function useDeleteTransaction() {
     onSuccess: async () => {
       // Invalidate all transaction-related queries
       await Promise.all([
+        // A linked transaction changes its group record too
+        queryClient.invalidateQueries({ queryKey: ['split-groups'] }),
         // All transaction queries
         queryClient.invalidateQueries({ queryKey: QUERY_KEYS.all }),
         // Dashboard queries

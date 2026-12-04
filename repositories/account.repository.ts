@@ -1,8 +1,9 @@
 import { BaseRepository } from './base.repository';
-import { Account, CreateAccountInput, DecryptedAccount, UpdateAccountInput } from '@/db/schema/types';
+import type { Account, CreateAccountInput, DecryptedAccount, UpdateAccountInput } from '@/db/schema/types';
 import { logError } from '@/utils/logger';
 import { encrypt, decrypt, encryptAmount, decryptAmount } from '@/services/encryption';
 import { getDatabase } from '@/db/sqlite/db';
+import { removeAccountLinks } from './split-link.repository';
 import * as SQLite from 'expo-sqlite';
 
 export class AccountRepository extends BaseRepository<Account> {
@@ -124,6 +125,20 @@ export class AccountRepository extends BaseRepository<Account> {
       await db.execAsync('ROLLBACK');
       logError('Error updating account:', error);
       throw new Error(error instanceof Error ? error.message : 'Failed to update account');
+    }
+  }
+
+  /** Group entries stay as they are; they are only no longer recorded here. */
+  async delete(id: number): Promise<void> {
+    const db = await getDatabase();
+    await db.execAsync('BEGIN TRANSACTION');
+    try {
+      await removeAccountLinks(db, new Date().toISOString(), id);
+      await super.delete(id);
+      await db.execAsync('COMMIT');
+    } catch (error) {
+      await db.execAsync('ROLLBACK');
+      throw error;
     }
   }
 

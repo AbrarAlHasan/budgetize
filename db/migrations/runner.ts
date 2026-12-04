@@ -8,6 +8,9 @@ import { addExchangeInstallmentsTable } from "./008_add_exchange_installments";
 import { addExchangeRemindersTable } from "./009_add_exchange_reminders";
 import { addUpiPreferences } from "./010_add_upi_preferences";
 import { addOpeningBalanceToAccounts } from "./011_add_opening_balance_to_accounts";
+import { addSplitGroups } from "./012_add_split_groups";
+import { addSplitLinks } from "./013_add_split_links";
+import { addSplitGroupSync } from "./014_add_split_group_sync";
 
 const INITIAL_SCHEMA_SQL = `
 -- Accounts table
@@ -458,6 +461,57 @@ CREATE INDEX IF NOT EXISTS idx_transactions_type_date ON transactions(type, date
         "Error applying migration 011_add_opening_balance_to_accounts:",
         error,
       );
+      throw error;
+    }
+  }
+
+  // Run migration 12 (add group expense tables)
+  if (!appliedVersions.has(12)) {
+    try {
+      await addSplitGroups(db);
+
+      await db.runAsync(
+        "INSERT OR IGNORE INTO schema_migrations (version, name) VALUES (?, ?)",
+        [12, "012_add_split_groups"],
+      );
+
+      log("Migration 012_add_split_groups applied successfully");
+    } catch (error) {
+      logError("Error applying migration 012_add_split_groups:", error);
+      throw error;
+    }
+  }
+
+  // Run migration 13 (add group expense links)
+  if (!appliedVersions.has(13)) {
+    try {
+      await addSplitLinks(db);
+
+      await db.runAsync(
+        "INSERT OR IGNORE INTO schema_migrations (version, name) VALUES (?, ?)",
+        [13, "013_add_split_links"],
+      );
+
+      log("Migration 013_add_split_links applied successfully");
+    } catch (error) {
+      logError("Error applying migration 013_add_split_links:", error);
+      throw error;
+    }
+  }
+
+  // Run migration 14 (add group sync)
+  if (!appliedVersions.has(14)) {
+    try {
+      await addSplitGroupSync(db);
+
+      await db.runAsync(
+        "INSERT OR IGNORE INTO schema_migrations (version, name) VALUES (?, ?)",
+        [14, "014_add_split_group_sync"],
+      );
+
+      log("Migration 014_add_split_group_sync applied successfully");
+    } catch (error) {
+      logError("Error applying migration 014_add_split_group_sync:", error);
       throw error;
     }
   }

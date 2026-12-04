@@ -7,8 +7,10 @@ export function accountBalance(
   openingBalance: number | null,
   income: number,
   expenses: number,
+  /** Money moved for other people, which is neither income nor spending. */
+  adjustments = 0,
 ): number {
-  return roundMoney((openingBalance ?? 0) + income - expenses);
+  return roundMoney((openingBalance ?? 0) + income - expenses + adjustments);
 }
 
 /**

@@ -12,6 +12,7 @@ interface AppSettings {
   currency: string; // Global currency code (e.g., 'USD', 'EUR', 'INR')
   theme: 'light' | 'dark' | 'auto'; // Theme preference
   exchangeEnabled: boolean; // Exchange feature (money lent/borrowed tracking)
+  groupsEnabled: boolean; // Group expenses feature (shared costs)
   defaultTagIds: number[]; // Default tags to pre-select when creating transactions
 }
 
@@ -25,6 +26,7 @@ interface SettingsStore {
   updateCurrency: (currency: string) => void;
   updateTheme: (theme: 'light' | 'dark' | 'auto') => void;
   updateExchangeEnabled: (enabled: boolean) => void;
+  updateGroupsEnabled: (enabled: boolean) => void;
   updateDefaultTagIds: (tagIds: number[]) => void;
 }
 
@@ -33,6 +35,7 @@ const defaultSettings: AppSettings = {
   currency: 'INR', // Default to INR
   theme: 'auto', // Default to system preference
   exchangeEnabled: true, // Default to enabled
+  groupsEnabled: true, // Default to enabled
   defaultTagIds: [], // No default tags by default
 };
 
@@ -130,6 +133,15 @@ export const useSettingsStore = create<SettingsStore>()(
           settings: {
             ...state.settings,
             exchangeEnabled: enabled,
+          },
+        }));
+      },
+
+      updateGroupsEnabled: (enabled: boolean) => {
+        set((state) => ({
+          settings: {
+            ...state.settings,
+            groupsEnabled: enabled,
           },
         }));
       },

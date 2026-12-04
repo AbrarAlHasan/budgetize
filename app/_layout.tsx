@@ -70,6 +70,7 @@ const OBSERVE_FILTERED_PARAMS = [
   "tagIds",
   "bank",
   "fileUri",
+  "value",
 ];
 
 Observe.configure({

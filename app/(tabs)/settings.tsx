@@ -77,6 +77,7 @@ export default function SettingsScreen() {
     updateCurrency,
     updateTheme,
     updateExchangeEnabled,
+    updateGroupsEnabled,
     updateDefaultTagIds,
   } = useSettingsStore();
   const { checkAndPromptUpdate } = useInAppUpdates({ autoCheck: false });
@@ -973,6 +974,49 @@ export default function SettingsScreen() {
                     <Text className="text-sm text-green-800 dark:text-green-200 flex-1">
                       Exchange feature is enabled. You can now track money
                       you've lent to others or borrowed from others.
+                    </Text>
+                  </View>
+                )}
+              </View>
+            </Card>
+
+            {/* Group Expenses Feature Toggle */}
+            <Card className="mb-4">
+              <View className="mb-4">
+                <View className="flex-row items-center justify-between">
+                  <View className="flex-1">
+                    <View className="flex-row items-center">
+                      <Ionicons
+                        name="people"
+                        size={18}
+                        color="#3B82F6"
+                        style={{ marginRight: 8 }}
+                      />
+                      <Text className="text-base font-medium text-gray-900 dark:text-gray-100">
+                        Group Expenses
+                      </Text>
+                    </View>
+                    <Text className="text-sm text-gray-500 dark:text-gray-400 mt-0.5 ml-7">
+                      Split shared costs and settle up
+                    </Text>
+                  </View>
+                  <Switch
+                    onValueChange={updateGroupsEnabled}
+                    value={settings.groupsEnabled}
+                    trackColor={{ false: "#D1D5DB", true: "#3B82F6" }}
+                    thumbColor="#FFFFFF"
+                  />
+                </View>
+                {settings.groupsEnabled && (
+                  <View className="mt-2 p-3 bg-green-50 dark:bg-green-900/20 rounded-lg flex-row items-start">
+                    <Ionicons
+                      name="checkmark-circle"
+                      size={18}
+                      color="#10B981"
+                      style={{ marginRight: 8, marginTop: 2 }}
+                    />
+                    <Text className="text-sm text-green-800 dark:text-green-200 flex-1">
+                      Group expenses is enabled. Your groups are in the Groups tab.
                     </Text>
                   </View>
                 )}
