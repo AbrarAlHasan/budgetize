@@ -13,8 +13,8 @@ In:
 - Groups with a name, one currency and a list of members (names; one is "me").
 - Expenses with a payer and a split: equal, exact amounts or shares.
 - Balances and a short list of "A pays B" transfers.
-- Settle up (record a repayment).
-- Share a summary as text.
+- Settle up: tick a suggested payment once it is paid, and untick it to undo. There is no form for part payments, other amounts or other pairs of people.
+- Share a summary as an image or as text.
 - Optional link to your budget.
 
 Out: sync, file import/export of a group, more than one currency inside a group, several payers on one expense, receipt scanning.
@@ -83,7 +83,7 @@ The first time the tab is opened, a full-screen modal lets the user try it: tapp
 
 ### Closing a group
 
-A finished group can be closed instead of deleted, and reopened later (migration 015). Closed groups are listed under "Closed" on the Split Orb tab and are left out of the "To Receive" and "To Pay" totals. They are read-only: no new or changed entries, group edits or sync changes. Records in your accounts and the sync state stay as they are, so reopening carries on from there. A group can be closed while people still owe each other; the confirmation says so. Reopen a group before deleting it.
+A finished group can be closed instead of deleted, and reopened later (migration 015). Closed groups are listed under "Closed" on the Split Orb tab. They are read-only: no new or changed entries, group edits or sync changes. Records in your accounts and the sync state stay as they are, so reopening carries on from there. A group can be closed while people still owe each other; the confirmation says so. Reopen a group before deleting it.
 
 ## 4. Account balance when you pay for everyone
 
@@ -125,7 +125,7 @@ Rules:
 1. **Calculations** (`utils/split.ts`): split, balances and transfers as pure functions. Tests in `tests/split/`.
 2. **Storage:** migration 012 in `db/migrations/`, types in `db/schema/types.ts`, repositories.
 3. **Backup:** add the tables to `services/backup/core/registry.ts`, set `SCHEMA_VERSION` to 12, update the table count in `tests/backup/backup.test.ts` (step 5 raised the version to 13), and add the tables to `utils/clear-database.ts` if it lists them.
-4. **Screens:** group list, group detail (expenses, balances), group form, expense form, settle up, share summary. Query hooks in `hooks/queries/`. Entry point: the Split Orb tab, turned on or off in Settings like Exchange.
+4. **Screens:** group list, group detail (expenses, balances), group form, expense form, share summary. Query hooks in `hooks/queries/`. Entry point: the Split Orb tab, turned on or off in Settings like Exchange.
 5. **Budget link:** conversion and the change table in section 3 as pure functions (`utils/split-link.ts`), account picker and conversion field in the expense form, locked fields and unlink in the transaction screens, adjustments in `hooks/queries/use-account-summary.ts` and `utils/account-balance.ts`. Check dashboard, reports, widgets and Excel export for correct totals.
 6. **Verify:** `npm test`, `npm run lint`, then on the running iPhone 17 Pro simulator, including a backup and restore with a USD group linked to an INR account.
 

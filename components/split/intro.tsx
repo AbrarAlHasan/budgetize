@@ -7,29 +7,25 @@
  */
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import { setStatusBarStyle } from "expo-status-bar";
 import { useEffect, useRef, useState } from "react";
 import { Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import Animated, { Easing, FadeIn, FadeInDown, useReducedMotion, ZoomIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, G, Path, Text as SvgText } from "react-native-svg";
 
+import { useHue } from "@/components/split/color";
 import { OrbIcon, SPLIT_ORB } from "@/components/split/orb-icon";
-import { useSplitTheme } from "@/components/split/parts";
 import { useSettingsStore } from "@/store/settings-store";
 import { cn } from "@/utils/cn";
 import { currencyDecimals, formatMoney } from "@/utils/split";
 
-// One saturated blue in both themes. Every colour below reads at 3:1 or better
-// on it, and INK on each person's colour at far more.
-const BLUE = "#1D4ED8";
+// Text on a slice or a filled friend; reads at far more than 4.5:1 on each colour.
 const INK = "#0B1B3F";
-const SOFT = "#DBEAFE";
 const PEOPLE = [
-  { name: "You", color: "#FFFFFF" },
+  { name: "You", color: "#93C5FD" },
   { name: "Asha", color: "#FDE047" },
   { name: "Ravi", color: "#5EEAD4" },
-  { name: "Meera", color: "#FECDD3" },
+  { name: "Meera", color: "#FDA4AF" },
   { name: "Sam", color: "#FDBA74" },
 ];
 const BILL = 900;
@@ -131,20 +127,14 @@ export function SplitOrbIntro({ visible, ...props }: IntroProps & { visible: boo
 }
 
 function IntroScreen({ hasGroups, onNewGroup, onDone }: IntroProps) {
-  const { dark } = useSplitTheme();
   // SafeAreaView measures nothing inside a modal, so the root insets are used.
   const insets = useSafeAreaInsets();
+  const hue = useHue();
   const { width, height } = useWindowDimensions();
   const currency = useSettingsStore((state) => state.settings.currency) || "INR";
   const money = (value: number) => formatMoney(Math.round(value * 10 ** currencyDecimals(currency)), currency);
   const [friends, setFriends] = useState([1, 2]);
   const [opening, setOpening] = useState(true);
-
-  // Light status bar text over the blue, only while this is showing.
-  useEffect(() => {
-    setStatusBarStyle("light");
-    return () => setStatusBarStyle(dark ? "light" : "dark");
-  }, [dark]);
 
   const weights = useWeights(PEOPLE.map((_, index) => (index === 0 || friends.includes(index) ? 1 : 0)));
   const each = BILL / (friends.length + 1);
@@ -167,23 +157,23 @@ function IntroScreen({ hasGroups, onNewGroup, onDone }: IntroProps) {
   };
 
   return (
-    <View className="flex-1" style={{ backgroundColor: BLUE, paddingTop: insets.top, paddingBottom: insets.bottom }}>
+    <View className="flex-1" style={{ backgroundColor: hue.page, paddingTop: insets.top, paddingBottom: insets.bottom }}>
       <Animated.View entering={FadeIn.delay(100).duration(300)}>
         <View className="min-h-14 flex-row items-center gap-2 px-5">
-          <OrbIcon size={24} color="#FFFFFF" />
-          <Text className="flex-1 text-base font-bold text-white">{SPLIT_ORB.name}</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onDone} className="h-11 w-11 items-center justify-center rounded-full bg-white/15 active:opacity-60">
-            <Ionicons name="close" size={22} color="#FFFFFF" />
+          <OrbIcon size={24} color={hue.accent} />
+          <Text className="flex-1 text-base font-bold text-gray-900 dark:text-white">{SPLIT_ORB.name}</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onDone} className="h-11 w-11 items-center justify-center rounded-full active:opacity-60" style={{ backgroundColor: hue.soft }}>
+            <Ionicons name="close" size={22} color={hue.accent} />
           </Pressable>
         </View>
       </Animated.View>
 
       <ScrollView className="flex-1" contentContainerClassName="grow justify-between px-5 pb-3" showsVerticalScrollIndicator={false} bounces={false} overScrollMode="never">
         <Animated.View entering={rise(150)}>
-          <Text accessibilityRole="header" className="text-center text-4xl font-extrabold tracking-tight text-white">
+          <Text accessibilityRole="header" className="text-center text-4xl font-extrabold tracking-tight text-gray-900 dark:text-white">
             Dinner was {money(BILL)}
           </Text>
-          <Text className="mt-1 text-center text-lg font-medium" style={{ color: SOFT }}>You paid. Tap who joined you.</Text>
+          <Text className="mt-1 text-center text-lg font-medium text-gray-600 dark:text-gray-300">You paid. Tap who joined you.</Text>
         </Animated.View>
 
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="items-center py-3">
@@ -195,11 +185,11 @@ function IntroScreen({ hasGroups, onNewGroup, onDone }: IntroProps) {
         <Animated.View entering={rise(500)}>
           {/* Read out as the settled figure, not each step of the count. */}
           <View accessibilityLiveRegion="polite" accessible accessibilityLabel={`${money(each)} ${label}. ${result}`} className="items-center">
-            <Text className={cn("font-extrabold text-white", money(each).length > 11 ? "text-4xl" : "text-5xl")} style={{ fontVariant: ["tabular-nums"] }}>
+            <Text className={cn("font-extrabold text-gray-900 dark:text-white", money(each).length > 11 ? "text-4xl" : "text-5xl")} style={{ fontVariant: ["tabular-nums"] }}>
               {money(shownEach)}
             </Text>
-            <Text className="text-base font-semibold" style={{ color: SOFT }}>{label}</Text>
-            <Animated.Text key={result} entering={FadeIn.delay(opening ? 1400 : 0).duration(300)} className="mt-2 text-center text-base font-semibold text-white">
+            <Text className="text-base font-semibold text-gray-600 dark:text-gray-300">{label}</Text>
+            <Animated.Text key={result} entering={FadeIn.delay(opening ? 1400 : 0).duration(300)} className="mt-2 text-center text-base font-semibold" style={{ color: hue.accent }}>
               {result}
             </Animated.Text>
           </View>
@@ -221,17 +211,17 @@ function IntroScreen({ hasGroups, onNewGroup, onDone }: IntroProps) {
                 >
                   <View
                     className="h-14 w-14 items-center justify-center rounded-full border-2"
-                    style={{ backgroundColor: included ? person.color : "transparent", borderColor: included ? person.color : "#93C5FD", borderStyle: included ? "solid" : "dashed" }}
+                    style={{ backgroundColor: included ? person.color : "transparent", borderColor: included ? person.color : hue.accent, borderStyle: included ? "solid" : "dashed" }}
                   >
                     <Animated.View key={included ? "in" : "out"} entering={ZoomIn.duration(220)}>
                       {included ? (
                         <Text allowFontScaling={false} className="text-xl font-extrabold" style={{ color: INK }}>{person.name.charAt(0)}</Text>
                       ) : (
-                        <Ionicons name="add" size={24} color="#FFFFFF" />
+                        <Ionicons name="add" size={24} color={hue.accent} />
                       )}
                     </Animated.View>
                   </View>
-                  <Text className="mt-1 text-xs font-semibold text-white">{person.name}</Text>
+                  <Text className="mt-1 text-xs font-semibold text-gray-800 dark:text-gray-200">{person.name}</Text>
                 </Pressable>
               </Animated.View>
             );
@@ -241,15 +231,16 @@ function IntroScreen({ hasGroups, onNewGroup, onDone }: IntroProps) {
 
       <Animated.View entering={rise(1100)}>
         <View className="px-5 pb-3 pt-1">
-          <Text className="mb-3 text-center text-sm leading-5" style={{ color: SOFT }}>
+          <Text className="mb-3 text-center text-sm leading-5 text-gray-600 dark:text-gray-400">
             Real groups remember who paid, find the fewest payments back and can add your share to your budget.
           </Text>
           <Pressable
             accessibilityRole="button"
             onPress={hasGroups ? onDone : onNewGroup}
-            className="min-h-[56px] flex-row items-center justify-center rounded-full bg-white px-5 active:opacity-80"
+            className="min-h-[56px] flex-row items-center justify-center rounded-full px-5 active:opacity-80"
+            style={{ backgroundColor: hue.main }}
           >
-            <Text className="text-lg font-bold" style={{ color: BLUE }}>{hasGroups ? "Go to my groups" : "Create my first group"}</Text>
+            <Text className="text-lg font-bold text-white">{hasGroups ? "Go to my groups" : "Create my first group"}</Text>
           </Pressable>
         </View>
       </Animated.View>

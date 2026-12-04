@@ -176,28 +176,31 @@ export function suggestTransfers(balances: Map<number, number>): Transfer[] {
   }
 }
 
-export interface CurrencyTotal {
-  currency: string;
-  amount: number;
-}
-
 /**
- * What you get back and owe across groups. Currencies are never added together;
- * `first` (the app currency) leads.
+ * The payments still to make. Suggesting afresh from the balances would pair
+ * people differently after each repayment, so the plan made from the expenses is
+ * kept and repayments are taken off it, in the order they were recorded. One
+ * that is not in the plan, or is more than it asks, makes a new plan from there.
  */
-export function positionTotals(positions: { currency: string; mine: number }[], first: string) {
-  const side = (sign: 1 | -1) => {
-    const sums = new Map<string, number>();
-    const open = positions.filter((p) => p.mine * sign > 0);
-    for (const p of open) {
-      sums.set(p.currency, (sums.get(p.currency) ?? 0) + p.mine * sign);
-    }
-    const totals: CurrencyTotal[] = [...sums]
-      .map(([currency, amount]) => ({ currency, amount }))
-      .sort((a, b) => Number(b.currency === first) - Number(a.currency === first) || a.currency.localeCompare(b.currency));
-    return { totals: totals.length ? totals : [{ currency: first, amount: 0 }], groups: open.length };
-  };
-  return { receive: side(1), pay: side(-1) };
+export function remainingTransfers(
+  memberIds: number[],
+  expenses: LedgerExpense[],
+  settlements: (LedgerSettlement & { id: number })[],
+): Transfer[] {
+  let plan = suggestTransfers(computeBalances(memberIds, expenses, []));
+  const done: LedgerSettlement[] = [];
+  for (const paid of [...settlements].sort((a, b) => a.id - b.id)) {
+    done.push(paid);
+    const planned = plan.find(
+      (t) => t.fromMemberId === paid.fromMemberId && t.toMemberId === paid.toMemberId && t.amount >= paid.amount,
+    );
+    plan = planned
+      ? plan
+          .map((t) => (t === planned ? { ...t, amount: t.amount - paid.amount } : t))
+          .filter((t) => t.amount > 0)
+      : suggestTransfers(computeBalances(memberIds, expenses, done));
+  }
+  return plan;
 }
 
 /** Plain text for a chat app. */
@@ -207,6 +210,8 @@ export function summaryText(input: {
   total: number;
   members: { id: number; name: string }[];
   balances: Map<number, number>;
+  /** The payments still to make, if they are already worked out. */
+  transfers?: Transfer[];
 }): string {
   const { groupName, currency, total, members, balances } = input;
   const name = (id: number) => members.find((m) => m.id === id)?.name ?? "Someone";
@@ -220,7 +225,7 @@ export function summaryText(input: {
         : `${member.name}: ${balance > 0 ? "gets back" : "owes"} ${money(Math.abs(balance))}`,
     );
   }
-  const transfers = suggestTransfers(balances);
+  const transfers = input.transfers ?? suggestTransfers(balances);
   if (transfers.length > 0) {
     lines.push("", "To settle up:");
     for (const t of transfers) {

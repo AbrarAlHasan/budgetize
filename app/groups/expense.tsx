@@ -6,10 +6,12 @@ import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import { DatePicker } from "@/components/date-picker";
+import { HueProvider, useHue } from "@/components/split/color";
 import { BudgetSection, formatBase, useBudgetLink } from "@/components/split/budget-link";
 import { AmountField, DeleteLink, Field } from "@/components/split/fields";
 import { FormScreen } from "@/components/split/form-screen";
-import { ClosedNotice, Avatar, Loading, MemberChips, Message, PrimaryButton, SectionLabel, Segmented, memberName, useSplitTheme } from "@/components/split/parts";
+import { ClosedNotice, Avatar, Card, Loading, Message, PrimaryButton, ScreenState, SectionLabel, Segmented, memberName, useSplitTheme } from "@/components/split/parts";
+import { PersonField } from "@/components/split/person-picker";
 import type { SplitExpense, SplitGroup, SplitLink } from "@/db/schema/types";
 import { useDeleteSplitExpense, useGroupLinks, useSaveSplitExpense, useSplitGroup } from "@/hooks/queries/use-split-groups";
 import { useMarkInteractive } from "@/hooks/use-mark-interactive";
@@ -20,19 +22,28 @@ import { formatMoney, isMoneyInput, moneyText, parseMoney, splitAmount, type Spl
 import { expenseFigures, referenceAmount, type LinkCurrencies } from "@/utils/split-link";
 
 export default function GroupExpenseScreen() {
+  const { groupId } = useLocalSearchParams<{ groupId: string }>();
+  return (
+    <HueProvider groupId={Number(groupId)}>
+      <ExpenseRoute />
+    </HueProvider>
+  );
+}
+
+function ExpenseRoute() {
   useMarkInteractive();
   const params = useLocalSearchParams<{ groupId: string; id?: string }>();
   const expenseId = Number(params.id ?? 0);
   const { data: group, isLoading } = useSplitGroup(Number(params.groupId));
   const links = useGroupLinks(Number(params.groupId));
-  if (isLoading || (!links.isFetchedAfterMount && !links.isError)) return <Loading />;
+  if (isLoading || (!links.isFetchedAfterMount && !links.isError)) return <ScreenState title="Expense"><Loading /></ScreenState>;
   const expense = group?.expenses.find((e) => e.id === expenseId);
   if (!group || (expenseId && !expense)) {
-    return <Message title="This entry is no longer here" action={<PrimaryButton label="Go back" onPress={() => router.back()} />} />;
+    return <ScreenState title="Expense"><Message title="This entry is no longer here" action={<PrimaryButton label="Go back" onPress={() => router.back()} />} /></ScreenState>;
   }
   if (group.closedAt) return <ClosedNotice />;
   if (!links.data) {
-    return <Message title="Could not open this entry" action={<PrimaryButton label="Go back" onPress={() => router.back()} />} />;
+    return <ScreenState title="Expense"><Message title="Could not open this entry" action={<PrimaryButton label="Go back" onPress={() => router.back()} />} /></ScreenState>;
   }
   return <ExpenseForm group={group} expense={expense} links={links.data} />;
 }
@@ -40,6 +51,7 @@ export default function GroupExpenseScreen() {
 /** State starts from the entry once, so a refetch never overwrites typing. */
 function ExpenseForm({ group, expense, links }: { group: SplitGroup; expense?: SplitExpense; links: SplitLink[] }) {
   const theme = useSplitTheme();
+  const hue = useHue();
   const expenseId = expense?.id ?? 0;
   const save = useSaveSplitExpense();
   const remove = useDeleteSplitExpense();
@@ -154,7 +166,8 @@ function ExpenseForm({ group, expense, links }: { group: SplitGroup; expense?: S
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={() => setWeights((w) => ({ ...w, [id]: Math.min(99, Math.max(0, weightOf(id) + change)) }))}
-      className="h-11 w-11 items-center justify-center rounded-full bg-gray-100 active:opacity-60 dark:bg-gray-800"
+      className="h-11 w-11 items-center justify-center rounded-full active:opacity-60"
+      style={{ backgroundColor: hue.soft }}
     >
       <Ionicons name={icon} size={18} color={theme.accent} />
     </Pressable>
@@ -164,16 +177,26 @@ function ExpenseForm({ group, expense, links }: { group: SplitGroup; expense?: S
     <FormScreen
       title={expenseId ? "Edit expense" : "New expense"}
       action={<PrimaryButton label={expenseId ? "Save changes" : "Add expense"} busy={save.isPending} disabled={!result.ok || !title.trim() || !budget.ready} onPress={submit} />}
+      hero={
+        <>
+          <AmountField
+            currency={currency}
+            value={amountText}
+            autoFocus={!expenseId}
+            onChangeText={(text) => isMoneyInput(text, currency) && setAmountText(text)}
+          />
+          <Text className="text-center text-sm font-semibold text-gray-700 dark:text-gray-300">in {group.name}</Text>
+        </>
+      }
     >
-      <AmountField
-        currency={currency}
-        value={amountText}
-        autoFocus={!expenseId}
-        onChangeText={(text) => isMoneyInput(text, currency) && setAmountText(text)}
-      />
-      <Field accessibilityLabel="Title" placeholder="What was it for?" value={title} onChangeText={setTitle} maxLength={80} className="mb-5" />
-      <DatePicker label="Date" value={date} onChange={setDate} className="mb-5" />
-      <MemberChips label="Paid by" members={members} value={payer} onChange={setPayer} />
+      <Card className="mb-5">
+        <SectionLabel>What was it for?</SectionLabel>
+        <Field accessibilityLabel="Title" placeholder="Dinner, taxi, tickets" value={title} onChangeText={setTitle} maxLength={80} className="mb-4" />
+        <DatePicker label="Date" value={date} onChange={setDate} className="mb-0" />
+      </Card>
+      <Card className="mb-5 py-1">
+        <PersonField label="Paid by" members={members} value={payer} onChange={setPayer} />
+      </Card>
 
       <SectionLabel>Split</SectionLabel>
       <Segmented
@@ -181,7 +204,7 @@ function ExpenseForm({ group, expense, links }: { group: SplitGroup; expense?: S
         value={splitType}
         onChange={setSplitType}
       />
-      <View className="mt-3 rounded-2xl bg-white px-4 dark:bg-gray-900">
+      <View className="mt-3 rounded-3xl px-4" style={{ backgroundColor: hue.card }}>
         {members.map((member, index) => {
           const included = !excluded.includes(member.id);
           const row = (
@@ -222,7 +245,8 @@ function ExpenseForm({ group, expense, links }: { group: SplitGroup; expense?: S
               )}
             </>
           );
-          const rowClass = cn("min-h-16 flex-row items-center gap-3 py-2", index > 0 && "border-t border-gray-100 dark:border-gray-800");
+          const rowClass = cn("min-h-16 flex-row items-center gap-3 py-2", index > 0 && "border-t");
+          const rowStyle = { borderColor: hue.soft };
           return splitType === "equal" ? (
             <Pressable
               key={member.id}
@@ -231,11 +255,12 @@ function ExpenseForm({ group, expense, links }: { group: SplitGroup; expense?: S
               accessibilityState={{ checked: included }}
               onPress={() => setExcluded((x) => (included ? [...x, member.id] : x.filter((i) => i !== member.id)))}
               className={rowClass}
+              style={rowStyle}
             >
               {row}
             </Pressable>
           ) : (
-            <View key={member.id} className={rowClass}>{row}</View>
+            <View key={member.id} className={rowClass} style={rowStyle}>{row}</View>
           );
         })}
       </View>

@@ -6,10 +6,11 @@ import {
   isMoneyInput,
   moneyText,
   parseMoney,
-  positionTotals,
+  remainingTransfers,
   splitAmount,
   suggestTransfers,
   summaryText,
+  type Transfer,
 } from "../../utils/split.ts";
 
 const people = (...ids: number[]) => ids.map((memberId) => ({ memberId }));
@@ -96,18 +97,39 @@ test("the summary reads as plain sentences", () => {
   assert.match(text, /Ben pays Asha ₹50\.00/);
 });
 
-test("totals across groups keep each currency apart, the app currency first", () => {
-  const { receive, pay } = positionTotals(
-    [
-      { currency: "USD", mine: 500 },
-      { currency: "INR", mine: 100 },
-      { currency: "INR", mine: 250 },
-      { currency: "EUR", mine: -75 },
-      { currency: "INR", mine: 0 },
-    ],
-    "INR",
-  );
-  assert.deepEqual(receive, { totals: [{ currency: "INR", amount: 350 }, { currency: "USD", amount: 500 }], groups: 3 });
-  assert.deepEqual(pay, { totals: [{ currency: "EUR", amount: 75 }], groups: 1 });
-  assert.deepEqual(positionTotals([], "INR").pay, { totals: [{ currency: "INR", amount: 0 }], groups: 0 });
+// Ten people; two of them paid for everything.
+const crowd = Array.from({ length: 10 }, (_, i) => i + 1);
+const bought = (paidByMemberId: number, amount: number) => ({
+  amount,
+  paidByMemberId,
+  shares: crowd.map((memberId) => ({ memberId, amount: amount / crowd.length })),
+});
+const spent = [bought(1, 9000), bought(2, 5000)];
+
+test("ticking off planned payments leaves the others as they were", () => {
+  let plan = remainingTransfers(crowd, spent, []);
+  const paid: (Transfer & { id: number })[] = [];
+  while (plan.length) {
+    // From the middle, so it is not always the next one in line
+    const chosen = plan[Math.floor(plan.length / 2)];
+    paid.push({ ...chosen, id: paid.length + 1 });
+    const after = remainingTransfers(crowd, spent, paid);
+    assert.deepEqual(after, plan.filter((t) => t !== chosen));
+    plan = after;
+  }
+  assert.ok([...computeBalances(crowd, spent, paid).values()].every((b) => b === 0));
+});
+
+test("a part payment lowers its own line only", () => {
+  const plan = remainingTransfers(crowd, spent, []);
+  const [first, ...others] = plan;
+  const after = remainingTransfers(crowd, spent, [{ ...first, amount: 100, id: 1 }]);
+  assert.deepEqual(after, [{ ...first, amount: first.amount - 100 }, ...others]);
+});
+
+test("a payment outside the plan still leaves a plan that settles everyone", () => {
+  const odd = [{ id: 1, fromMemberId: 3, toMemberId: 4, amount: 700 }];
+  const plan = remainingTransfers(crowd, spent, odd);
+  const settled = computeBalances(crowd, spent, [...odd, ...plan]);
+  assert.ok([...settled.values()].every((b) => b === 0));
 });

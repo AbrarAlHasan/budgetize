@@ -6,8 +6,8 @@
 import { useState } from "react";
 import { Switch, Text, View } from "react-native";
 
+import { useHue } from "@/components/split/color";
 import { Field } from "@/components/split/fields";
-import { useSplitTheme } from "@/components/split/parts";
 import { BottomSheetSelect } from "@/components/ui/bottom-sheet-select";
 import type { SplitGroupSync, SplitLink, SplitLinkChoice } from "@/db/schema/types";
 import { useAccounts } from "@/hooks/queries/use-accounts";
@@ -100,7 +100,7 @@ export function BudgetSection({ link, summary, question, effects }: {
   /** What saving will do to the account, once the rate is known. */
   effects: (currencies: LinkCurrencies) => string[];
 }) {
-  const theme = useSplitTheme();
+  const hue = useHue();
   if (link.paused) {
     return (
       <Text className="mt-5 text-sm leading-5 text-orange-700 dark:text-orange-400">
@@ -112,7 +112,7 @@ export function BudgetSection({ link, summary, question, effects }: {
   const { base, currencies } = link;
   const label = "mb-1 text-xs text-gray-500 dark:text-gray-400";
   return (
-    <View className="mt-5 rounded-2xl bg-white p-4 dark:bg-gray-900">
+    <View className="mt-5 rounded-3xl p-4" style={{ backgroundColor: hue.card }}>
       <View className="min-h-11 flex-row items-center gap-3">
         <View className="flex-1">
           <Text className="text-base font-semibold text-gray-900 dark:text-gray-100">Add to my accounts</Text>
@@ -122,7 +122,7 @@ export function BudgetSection({ link, summary, question, effects }: {
           accessibilityLabel="Add to my accounts"
           value={link.enabled}
           onValueChange={link.setEnabled}
-          trackColor={{ true: theme.accent }}
+          trackColor={{ true: hue.main }}
         />
       </View>
 

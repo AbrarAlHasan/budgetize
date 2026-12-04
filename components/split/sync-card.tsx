@@ -3,6 +3,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { Pressable, Text, View } from "react-native";
 
+import { useHue } from "@/components/split/color";
 import { useSplitTheme } from "@/components/split/parts";
 import type { SplitGroup, SplitLink } from "@/db/schema/types";
 import { useAccounts } from "@/hooks/queries/use-accounts";
@@ -26,6 +27,7 @@ function coverage(group: SplitGroup, links: SplitLink[]) {
 
 export function SyncCard({ group, links }: { group: SplitGroup; links: SplitLink[] }) {
   const theme = useSplitTheme();
+  const hue = useHue();
   const { data: accounts = [] } = useAccounts();
   const stop = useStopGroupSync();
   const remove = useRemoveGroupSync();
@@ -74,24 +76,24 @@ export function SyncCard({ group, links }: { group: SplitGroup; links: SplitLink
 
   const action = (label: string, onPress: () => void, destructive = false) => (
     <Pressable accessibilityRole="button" onPress={onPress} className="min-h-11 justify-center pr-6 active:opacity-60">
-      <Text className={cn("text-sm font-semibold", destructive ? "text-red-600 dark:text-red-400" : "text-blue-700 dark:text-blue-400")}>
+      <Text className={cn("text-sm font-bold", destructive && "text-red-600 dark:text-red-400")} style={destructive ? undefined : { color: hue.accent }}>
         {label}
       </Text>
     </Pressable>
   );
 
   return (
-    <View className="mb-5 rounded-2xl bg-white px-4 pb-1 pt-4 dark:bg-gray-900">
+    <View className="mb-5 rounded-3xl px-4 pb-1 pt-4" style={{ backgroundColor: hue.card }}>
       <View accessible className="flex-row items-start gap-3">
-        <View className="h-9 w-9 items-center justify-center rounded-full bg-gray-100 dark:bg-gray-800">
-          <Ionicons name={status.icon} size={18} color={status.color} />
+        <View className="h-10 w-10 items-center justify-center rounded-full" style={{ backgroundColor: status.color }}>
+          <Ionicons name={status.icon} size={20} color={theme.dark ? "#0B1220" : "#FFFFFF"} />
         </View>
         <View className="flex-1">
           <Text className="text-base font-semibold text-gray-900 dark:text-gray-100">{status.title}</Text>
           <Text className="text-sm leading-5 text-gray-600 dark:text-gray-400">{status.detail}</Text>
         </View>
       </View>
-      <View className="mt-1 flex-row pl-12">
+      <View className="mt-1 flex-row pl-[52px]">
         {state === "on" && action("Stop sync", () => stop.mutate(group.id, { onSuccess: () => toast.success("Sync stopped") }))}
         {state === "paused" && action("Start again", start)}
         {state === "off" && action("Start sync", start)}

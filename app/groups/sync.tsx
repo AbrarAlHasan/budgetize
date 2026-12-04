@@ -3,9 +3,10 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Text, View } from "react-native";
 
+import { HueProvider } from "@/components/split/color";
 import { Field } from "@/components/split/fields";
 import { FormScreen } from "@/components/split/form-screen";
-import { ClosedNotice, Loading, Message, PrimaryButton, SectionLabel } from "@/components/split/parts";
+import { ClosedNotice, Loading, Message, PrimaryButton, ScreenState, SectionLabel } from "@/components/split/parts";
 import { BottomSheetSelect } from "@/components/ui/bottom-sheet-select";
 import type { SplitGroup, SplitLink, SplitSyncResult } from "@/db/schema/types";
 import { useAccounts } from "@/hooks/queries/use-accounts";
@@ -60,6 +61,7 @@ function SyncForm({ group, links }: { group: SplitGroup; links: SplitLink[] }) {
     <FormScreen
       title={again ? "Start sync again" : "Sync with expenses"}
       action={<PrimaryButton label="Start sync" icon="sync" busy={start.isPending} disabled={accountId === null || rate <= 0} onPress={submit} />}
+      hero={<Text className="text-2xl font-extrabold text-gray-900 dark:text-white">Put {group.name} in your expenses</Text>}
     >
       {points.map((point) => (
         <Text key={point} className="mb-3 text-base leading-6 text-gray-700 dark:text-gray-300">{point}</Text>
@@ -94,13 +96,22 @@ function SyncForm({ group, links }: { group: SplitGroup; links: SplitLink[] }) {
 }
 
 export default function SyncScreen() {
+  const { groupId } = useLocalSearchParams<{ groupId: string }>();
+  return (
+    <HueProvider groupId={Number(groupId)}>
+      <SyncRoute />
+    </HueProvider>
+  );
+}
+
+function SyncRoute() {
   useMarkInteractive();
   const id = Number(useLocalSearchParams<{ groupId: string }>().groupId);
   const { data: group, isLoading } = useSplitGroup(id);
   const links = useGroupLinks(id);
-  if (isLoading || (!links.isFetchedAfterMount && !links.isError)) return <Loading />;
+  if (isLoading || (!links.isFetchedAfterMount && !links.isError)) return <ScreenState title="Sync"><Loading /></ScreenState>;
   if (!group || !links.data) {
-    return <Message title="This group is no longer here" action={<PrimaryButton label="Go back" onPress={() => router.back()} />} />;
+    return <ScreenState title="Sync"><Message title="This group is no longer here" action={<PrimaryButton label="Go back" onPress={() => router.back()} />} /></ScreenState>;
   }
   if (group.closedAt) return <ClosedNotice />;
   return <SyncForm group={group} links={links.data} />;

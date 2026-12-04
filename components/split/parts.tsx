@@ -5,12 +5,14 @@ import type { ComponentProps, ReactNode } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useHue } from "@/components/split/color";
+
 import type { SplitGroup, SplitMember } from "@/db/schema/types";
 import { cn } from "@/utils/cn";
-import { computeBalances, formatMoney } from "@/utils/split";
+import { computeBalances, remainingTransfers } from "@/utils/split";
 
 /** All carry white initials at 4.5:1 or better. */
-const AVATAR_COLORS = ["#2563EB", "#0F766E", "#B45309", "#BE123C", "#4D7C0F", "#0369A1", "#A21CAF", "#57534E"];
+export const AVATAR_COLORS = ["#2563EB", "#0F766E", "#B45309", "#BE123C", "#4D7C0F", "#0369A1", "#A21CAF", "#57534E"];
 
 export const memberName = (member?: SplitMember) =>
   !member ? "Someone" : member.isMe ? "You" : member.name;
@@ -26,20 +28,19 @@ export function groupFigures(group: SplitGroup) {
   };
 }
 
+/** Who still has to pay whom, the same on every screen that lists it. */
+export const groupTransfers = (group: SplitGroup) =>
+  remainingTransfers(group.members.map((m) => m.id), group.expenses, group.settlements);
+
 export function useSplitTheme() {
   const dark = useColorScheme().colorScheme === "dark";
+  const hue = useHue();
   return {
     dark,
-    accent: dark ? "#60A5FA" : "#2563EB",
+    accent: hue.accent,
     muted: dark ? "#9CA3AF" : "#6B7280",
     positive: dark ? "#34D399" : "#047857",
     negative: dark ? "#FB923C" : "#C2410C",
-    header: {
-      headerStyle: { backgroundColor: dark ? "#000000" : "#F9FAFB" },
-      headerShadowVisible: false,
-      headerTintColor: dark ? "#60A5FA" : "#2563EB",
-      headerTitleStyle: { color: dark ? "#F3F4F6" : "#111827" },
-    },
   };
 }
 
@@ -50,7 +51,9 @@ export const balanceTone = (amount: number) =>
       ? "text-orange-700 dark:text-orange-400"
       : "text-gray-500 dark:text-gray-400";
 
-export function Avatar({ member, members, size = 40 }: { member?: SplitMember; members: SplitMember[]; size?: number }) {
+type Person = Pick<SplitMember, "id" | "name">;
+
+export function Avatar({ member, members, size = 40 }: { member?: Person; members: Person[]; size?: number }) {
   const index = Math.max(0, members.findIndex((m) => m.id === member?.id));
   return (
     <View
@@ -66,66 +69,99 @@ export function Avatar({ member, members, size = 40 }: { member?: SplitMember; m
   );
 }
 
-export function AvatarStack({ members }: { members: SplitMember[] }) {
+/** Overlapping initials, ringed in the colour behind them. */
+export function AvatarStack({ members, ring, size = 30 }: { members: Person[]; ring: string; size?: number }) {
   const shown = members.slice(0, 5);
   return (
     <View className="flex-row items-center">
       {shown.map((member, index) => (
-        <View key={member.id} className="rounded-full border-2 border-white dark:border-gray-900" style={{ marginLeft: index ? -8 : 0 }}>
-          <Avatar member={member} members={members} size={26} />
+        <View key={member.id} className="rounded-full border-2" style={{ borderColor: ring, marginLeft: index ? -8 : 0 }}>
+          <Avatar member={member} members={members} size={size} />
         </View>
       ))}
       {members.length > shown.length && (
-        <Text className="ml-2 text-xs text-gray-500 dark:text-gray-400">+{members.length - shown.length}</Text>
+        <Text className="ml-2 text-sm font-semibold text-gray-700 dark:text-gray-300">+{members.length - shown.length}</Text>
       )}
     </View>
   );
 }
 
-/**
- * One line per person, growing right from the centre when the group owes them
- * and left when they owe. The longest bar is the largest balance.
- */
-export function BalanceBars({ group, balances }: { group: SplitGroup; balances: Map<number, number> }) {
-  const theme = useSplitTheme();
-  const largest = Math.max(1, ...[...balances.values()].map(Math.abs));
+/** The coloured circles that decorate a light hero. */
+function Shapes() {
+  const hue = useHue();
   return (
-    <View className="rounded-2xl bg-white px-4 py-1 dark:bg-gray-900">
-      {group.members.map((member, index) => {
-        const amount = balances.get(member.id) ?? 0;
-        const width = `${(Math.abs(amount) / largest) * 100}%` as const;
-        const words =
-          amount === 0
-            ? "settled up"
-            : `${member.isMe ? (amount > 0 ? "get back" : "owe") : amount > 0 ? "gets back" : "owes"} ${formatMoney(Math.abs(amount), group.currency)}`;
-        return (
-          <View
-            key={member.id}
-            accessible
-            accessibilityLabel={`${memberName(member)} ${words}`}
-            className={cn("py-3", index > 0 && "border-t border-gray-100 dark:border-gray-800")}
-          >
-            <View className="flex-row items-center gap-3">
-              <Avatar member={member} members={group.members} size={32} />
-              <Text className="flex-1 text-base font-medium text-gray-900 dark:text-gray-100" numberOfLines={1}>
-                {memberName(member)}
-              </Text>
-              <Text className={cn("text-sm font-semibold", balanceTone(amount))} style={{ fontVariant: ["tabular-nums"] }}>
-                {words}
-              </Text>
-            </View>
-            <View className="mt-2.5 flex-row items-center">
-              <View className="h-1.5 flex-1 flex-row justify-end overflow-hidden rounded-l-full bg-gray-100 dark:bg-gray-800">
-                {amount < 0 && <View className="h-full rounded-l-full" style={{ width, backgroundColor: theme.negative }} />}
-              </View>
-              <View className="h-3.5 w-0.5 bg-gray-400 dark:bg-gray-500" />
-              <View className="h-1.5 flex-1 overflow-hidden rounded-r-full bg-gray-100 dark:bg-gray-800">
-                {amount > 0 && <View className="h-full rounded-r-full" style={{ width, backgroundColor: theme.positive }} />}
-              </View>
-            </View>
-          </View>
-        );
-      })}
+    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" className="absolute inset-0">
+      <View className="absolute -left-12 top-6 h-28 w-28 rounded-full" style={{ backgroundColor: hue.main, opacity: 0.1 }} />
+      <View className="absolute right-7 top-3 h-9 w-9 rounded-full border-[6px]" style={{ borderColor: hue.main, opacity: 0.3 }} />
+      <View className="absolute -bottom-9 -right-9 h-24 w-24 rounded-full" style={{ backgroundColor: hue.main }} />
+    </View>
+  );
+}
+
+export function HeaderButton({ icon, label, onPress, solid }: {
+  icon: ComponentProps<typeof Ionicons>["name"];
+  label: string;
+  onPress: () => void;
+  /** Filled, for the one action a screen leads with. */
+  solid?: boolean;
+}) {
+  const hue = useHue();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      className="h-11 w-11 items-center justify-center rounded-full active:opacity-60"
+      style={{ backgroundColor: solid ? hue.main : hue.card }}
+    >
+      <Ionicons name={icon} size={solid ? 26 : 22} color={solid ? "#FFFFFF" : hue.accent} />
+    </Pressable>
+  );
+}
+
+/** The tinted navigation bar that replaces the system header on group screens. */
+export function ScreenHeader({ title, right }: { title: string; right?: ReactNode }) {
+  const hue = useHue();
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={{ backgroundColor: hue.soft, paddingTop: insets.top }}>
+      <View className="min-h-14 flex-row items-center gap-2 px-4 py-1">
+        <View className="w-24 flex-row">
+          <HeaderButton icon="chevron-back" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/groups"))} />
+        </View>
+        <Text accessibilityRole="header" className="flex-1 text-center text-lg font-bold text-gray-900 dark:text-white" numberOfLines={1}>
+          {title}
+        </Text>
+        <View className="w-24 flex-row justify-end gap-2">{right}</View>
+      </View>
+    </View>
+  );
+}
+
+/**
+ * The light tinted block that opens a scrolling screen. The filler above it
+ * keeps the tint unbroken when the list is pulled down.
+ */
+export function Hero({ children, plain }: { children: ReactNode; plain?: boolean }) {
+  const hue = useHue();
+  return (
+    <View>
+      <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: -600, height: 600, backgroundColor: hue.soft }} />
+      <View className="overflow-hidden rounded-b-[32px] px-5 pb-6 pt-2" style={{ backgroundColor: hue.soft }}>
+        {!plain && <Shapes />}
+        {children}
+      </View>
+    </View>
+  );
+}
+
+/** A route with nothing to show: loading, missing or closed, always with a way back. */
+export function ScreenState({ title, children }: { title: string; children: ReactNode }) {
+  const hue = useHue();
+  return (
+    <View className="flex-1" style={{ backgroundColor: hue.page }}>
+      <ScreenHeader title={title} />
+      <View className="flex-1 justify-center">{children}</View>
     </View>
   );
 }
@@ -135,8 +171,9 @@ export function Segmented<T extends string>({ options, value, onChange }: {
   value: T;
   onChange: (value: T) => void;
 }) {
+  const hue = useHue();
   return (
-    <View accessibilityRole="tablist" className="flex-row rounded-xl bg-gray-200/70 p-1 dark:bg-gray-800">
+    <View accessibilityRole="tablist" className="flex-row rounded-full p-1" style={{ backgroundColor: hue.soft }}>
       {options.map((option) => {
         const selected = option.value === value;
         return (
@@ -145,9 +182,10 @@ export function Segmented<T extends string>({ options, value, onChange }: {
             accessibilityRole="tab"
             accessibilityState={{ selected }}
             onPress={() => onChange(option.value)}
-            className={cn("min-h-11 flex-1 items-center justify-center rounded-lg px-2", selected && "bg-white dark:bg-gray-600")}
+            className="min-h-11 flex-1 items-center justify-center rounded-full px-2"
+            style={{ backgroundColor: selected ? hue.card : "transparent" }}
           >
-            <Text className={cn("text-sm font-semibold", selected ? "text-gray-900 dark:text-white" : "text-gray-600 dark:text-gray-400")}>
+            <Text className={cn("text-sm font-bold", !selected && "text-gray-700 dark:text-gray-300")} style={selected ? { color: hue.accent } : undefined}>
               {option.label}
             </Text>
           </Pressable>
@@ -157,46 +195,14 @@ export function Segmented<T extends string>({ options, value, onChange }: {
   );
 }
 
-export function MemberChips({ members, value, onChange, label }: {
-  members: SplitMember[];
-  value: number | null;
-  onChange: (id: number) => void;
-  label: string;
-}) {
-  return (
-    <View className="mb-5">
-      <SectionLabel>{label}</SectionLabel>
-      <View accessibilityRole="radiogroup" className="flex-row flex-wrap gap-2">
-        {members.map((member) => {
-          const selected = member.id === value;
-          return (
-            <Pressable
-              key={member.id}
-              accessibilityRole="radio"
-              accessibilityLabel={`${label}: ${memberName(member)}`}
-              accessibilityState={{ checked: selected }}
-              onPress={() => onChange(member.id)}
-              className={cn(
-                "min-h-11 flex-row items-center gap-2 rounded-full border py-1.5 pl-1.5 pr-4",
-                selected
-                  ? "border-blue-600 bg-blue-50 dark:border-blue-400 dark:bg-blue-950"
-                  : "border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900",
-              )}
-            >
-              <Avatar member={member} members={members} size={30} />
-              <Text className={cn("text-sm font-medium", selected ? "text-blue-800 dark:text-blue-200" : "text-gray-800 dark:text-gray-200")}>
-                {memberName(member)}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-    </View>
-  );
+export function SectionLabel({ children }: { children: ReactNode }) {
+  const hue = useHue();
+  return <Text className="mb-2 text-sm font-bold" style={{ color: hue.accent }}>{children}</Text>;
 }
 
-export function SectionLabel({ children }: { children: ReactNode }) {
-  return <Text className="mb-2 text-sm font-medium text-gray-600 dark:text-gray-400">{children}</Text>;
+export function Card({ children, className }: { children: ReactNode; className?: string }) {
+  const hue = useHue();
+  return <View className={cn("rounded-3xl p-4", className)} style={{ backgroundColor: hue.card }}>{children}</View>;
 }
 
 export function PrimaryButton({ label, icon, onPress, disabled, busy }: {
@@ -206,23 +212,22 @@ export function PrimaryButton({ label, icon, onPress, disabled, busy }: {
   disabled?: boolean;
   busy?: boolean;
 }) {
+  const hue = useHue();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ disabled: !!disabled, busy: !!busy }}
       disabled={disabled || busy}
       onPress={onPress}
-      className={cn(
-        "min-h-[52px] flex-row items-center justify-center gap-2 rounded-2xl bg-blue-600 px-5 active:bg-blue-700",
-        disabled && "opacity-40",
-      )}
+      className={cn("min-h-[56px] flex-row items-center justify-center gap-2 rounded-full px-5 active:opacity-80", disabled && "opacity-40")}
+      style={{ backgroundColor: hue.main }}
     >
       {busy ? (
         <ActivityIndicator color="#FFFFFF" />
       ) : (
         <>
           {icon && <Ionicons name={icon} size={20} color="#FFFFFF" />}
-          <Text className="text-base font-semibold text-white">{label}</Text>
+          <Text className="text-lg font-bold text-white">{label}</Text>
         </>
       )}
     </Pressable>
@@ -232,8 +237,9 @@ export function PrimaryButton({ label, icon, onPress, disabled, busy }: {
 /** Keeps the main action within thumb reach and clear of the home indicator. */
 export function BottomBar({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets();
+  const hue = useHue();
   return (
-    <View className="bg-gray-50 px-5 pt-3 dark:bg-black" style={{ paddingBottom: Math.max(insets.bottom, 16) }}>
+    <View className="px-5 pt-3" style={{ backgroundColor: hue.page, paddingBottom: Math.max(insets.bottom, 16) }}>
       {children}
     </View>
   );
@@ -252,18 +258,21 @@ export function Message({ title, body, action }: { title: string; body?: string;
 /** Shown by a form reached for a group that has since been closed. */
 export function ClosedNotice() {
   return (
-    <Message
-      title="This group is closed"
-      body="Reopen it from the group screen to make changes."
-      action={<PrimaryButton label="Go back" onPress={() => router.back()} />}
-    />
+    <ScreenState title="Closed group">
+      <Message
+        title="This group is closed"
+        body="Reopen it from the group screen to make changes."
+        action={<PrimaryButton label="Go back" onPress={() => router.back()} />}
+      />
+    </ScreenState>
   );
 }
 
 export function Loading() {
+  const hue = useHue();
   return (
-    <View className="flex-1 items-center justify-center bg-gray-50 dark:bg-black">
-      <ActivityIndicator accessibilityLabel="Loading" size="large" color="#3B82F6" />
+    <View className="flex-1 items-center justify-center" style={{ backgroundColor: hue.page }}>
+      <ActivityIndicator accessibilityLabel="Loading" size="large" color={hue.accent} />
     </View>
   );
 }

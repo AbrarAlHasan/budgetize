@@ -4,96 +4,69 @@ import { router } from "expo-router";
 import { useIsFocused } from "expo-router/react-navigation";
 import { useState } from "react";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { groupSwatch, resolveHue, useHue } from "@/components/split/color";
 import { SplitOrbIntro } from "@/components/split/intro";
 import { OrbIcon, SPLIT_ORB } from "@/components/split/orb-icon";
-import { AvatarStack, Loading, Message, PrimaryButton, Segmented, balanceTone, groupFigures, useSplitTheme } from "@/components/split/parts";
+import { AvatarStack, HeaderButton, Hero, Loading, Message, PrimaryButton, Segmented, balanceTone, groupFigures, useSplitTheme } from "@/components/split/parts";
 import type { SplitGroup } from "@/db/schema/types";
 import { useSplitGroups } from "@/hooks/queries/use-split-groups";
 import { useMarkInteractive } from "@/hooks/use-mark-interactive";
 import { useSettingsStore } from "@/store/settings-store";
 import { cn } from "@/utils/cn";
-import { formatMoney, positionTotals, type CurrencyTotal } from "@/utils/split";
+import { formatMoney } from "@/utils/split";
 
 const newGroup = () => router.push("/groups/edit");
 
-/** The pastel summary card of the Exchange tab, with one line per currency. */
-function SummaryCard({ label, icon, color, background, totals, groups }: {
-  label: string;
-  icon: "arrow-down" | "arrow-up";
-  color: string;
-  background: string;
-  totals: CurrencyTotal[];
-  groups: number;
-}) {
-  const count = `${groups} ${groups === 1 ? "group" : "groups"}`;
-  return (
-    <View
-      accessible
-      accessibilityLabel={`${label}: ${totals.map((t) => formatMoney(t.amount, t.currency)).join(", ")}, in ${count}`}
-      className="flex-1 rounded-2xl p-4"
-      style={{ backgroundColor: background }}
-    >
-      <View className="mb-2 flex-row items-center justify-between">
-        <Text className="text-xs font-medium text-gray-600">{label}</Text>
-        <Ionicons name={icon} size={16} color={color} />
-      </View>
-      {totals.map((total, index) => (
-        <Text
-          key={total.currency}
-          className={cn("font-bold text-gray-900", index === 0 ? "text-2xl" : "text-base")}
-          numberOfLines={1}
-          adjustsFontSizeToFit
-        >
-          {formatMoney(total.amount, total.currency)}
-        </Text>
-      ))}
-      <Text className="mt-1 text-xs text-gray-600">{count}</Text>
-    </View>
-  );
-}
-
-function GroupRow({ group }: { group: SplitGroup }) {
+/** A group is a light tint of its own colour, marked with a solid shape. */
+function GroupCard({ group }: { group: SplitGroup }) {
+  const { dark } = useSplitTheme();
   const { mine, total } = groupFigures(group);
   const status = mine === 0 ? "Settled up" : mine > 0 ? "You get back" : "You owe";
   const amount = mine === 0 ? "" : formatMoney(Math.abs(mine), group.currency);
-  const theme = useSplitTheme();
+  const hue = resolveHue(groupSwatch(group.id, !!group.closedAt), dark);
   const badge = {
-    on: { icon: "sync" as const, color: theme.positive, label: "Synced" },
-    paused: { icon: "pause-circle-outline" as const, color: theme.negative, label: "Sync stopped" },
+    on: { icon: "sync" as const, label: "Synced" },
+    paused: { icon: "pause-circle" as const, label: "Sync stopped" },
     off: null,
   }[group.sync.state];
   const sync = group.closedAt
-    ? { icon: "lock-closed-outline" as const, color: theme.muted, label: `Closed ${format(parseISO(group.closedAt), "d MMM yyyy")}` }
+    ? { icon: "lock-closed" as const, label: `Closed ${format(parseISO(group.closedAt), "d MMM yyyy")}` }
     : badge;
+  const people = `${group.members.length} ${group.members.length === 1 ? "person" : "people"}`;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${group.name}. ${status} ${amount}${sync ? `. ${sync.label}` : ""}`}
+      accessibilityLabel={`${group.name}, ${people}. ${status} ${amount}${sync ? `. ${sync.label}` : ""}`}
       onPress={() => router.push({ pathname: "/groups/[id]", params: { id: String(group.id) } })}
-      className="mb-3 rounded-2xl bg-white p-4 active:opacity-70 dark:bg-gray-900"
+      className="mb-4 overflow-hidden rounded-[28px] p-5 active:opacity-85"
+      style={{ backgroundColor: hue.soft }}
     >
-      <View className="flex-row items-start gap-3">
-        <View className="flex-1">
-          <Text className="text-lg font-semibold text-gray-900 dark:text-gray-100" numberOfLines={2}>{group.name}</Text>
-          <Text className="mt-0.5 text-sm text-gray-500 dark:text-gray-400">{formatMoney(total, group.currency)} spent</Text>
+      <View pointerEvents="none" className="absolute -right-8 -top-10 h-32 w-32 rounded-full" style={{ backgroundColor: hue.main, opacity: 0.12 }} />
+      <View className="flex-row items-center gap-3">
+        <View className="h-12 w-12 items-center justify-center rounded-2xl" style={{ backgroundColor: hue.main }}>
+          <OrbIcon size={26} color="#FFFFFF" />
         </View>
-        <View className="items-end">
-          <Text className={cn("text-xs font-medium", balanceTone(mine))}>{status}</Text>
-          {!!amount && (
-            <Text className={cn("text-lg font-bold", balanceTone(mine))} style={{ fontVariant: ["tabular-nums"] }}>{amount}</Text>
-          )}
+        <View className="flex-1">
+          <Text className="text-xl font-extrabold text-gray-900 dark:text-white" numberOfLines={2}>{group.name}</Text>
+          <Text className="text-sm font-medium text-gray-700 dark:text-gray-300">{formatMoney(total, group.currency)} spent</Text>
         </View>
       </View>
-      <View className="mt-3 flex-row items-center justify-between gap-3">
-        <AvatarStack members={group.members} />
-        {sync && (
-          <View className="flex-row items-center gap-1">
-            <Ionicons name={sync.icon} size={14} color={sync.color} />
-            <Text className="text-xs font-medium text-gray-600 dark:text-gray-400">{sync.label}</Text>
-          </View>
-        )}
+      {sync && (
+        <View className="mt-3 flex-row items-center gap-1.5 self-start rounded-full px-3 py-1" style={{ backgroundColor: hue.card }}>
+          <Ionicons name={sync.icon} size={13} color={hue.accent} />
+          <Text className="text-xs font-semibold" style={{ color: hue.accent }}>{sync.label}</Text>
+        </View>
+      )}
+      <View className="mt-4 flex-row flex-wrap items-end justify-between gap-3">
+        <AvatarStack members={group.members} ring={hue.card} />
+        <View className="ml-auto items-end rounded-2xl px-4 py-2" style={{ backgroundColor: hue.card }}>
+          <Text className={cn("text-xs font-bold", balanceTone(mine))}>{status}</Text>
+          {!!amount && (
+            <Text className={cn("text-xl font-extrabold", balanceTone(mine))} style={{ fontVariant: ["tabular-nums"] }}>{amount}</Text>
+          )}
+        </View>
       </View>
     </Pressable>
   );
@@ -101,8 +74,8 @@ function GroupRow({ group }: { group: SplitGroup }) {
 
 export default function GroupsScreen() {
   useMarkInteractive();
-  const theme = useSplitTheme();
-  const appCurrency = useSettingsStore((state) => state.settings.currency) || "INR";
+  const hue = useHue();
+  const insets = useSafeAreaInsets();
   const { data: groups = [], isLoading, isError, refetch } = useSplitGroups();
   // Only a pull shows the spinner; a refetch after saving must not push the list down.
   const [pulling, setPulling] = useState(false);
@@ -116,10 +89,6 @@ export default function GroupsScreen() {
     .sort((a, b) => b.closedAt!.localeCompare(a.closedAt!));
   const [picked, setPicked] = useState<"open" | "closed">("open");
   const view = closed.length ? picked : "open";
-  const { receive, pay } = positionTotals(
-    open.map((group) => ({ currency: group.currency, mine: groupFigures(group).mine })),
-    appCurrency,
-  );
   const introSeen = useSettingsStore((state) => state.settings.splitOrbIntroSeen);
   const setIntroSeen = useSettingsStore((state) => state.updateSplitOrbIntroSeen);
 
@@ -127,29 +96,28 @@ export default function GroupsScreen() {
   const focused = useIsFocused();
 
   return (
-    <SafeAreaView className="flex-1 bg-gray-50 dark:bg-black" edges={["top"]}>
+    <View className="flex-1" style={{ backgroundColor: hue.page }}>
+      {/* Stays put, so the status bar always sits on the header tint. */}
+      <View style={{ height: insets.top, backgroundColor: hue.soft }} />
       <ScrollView
         className="flex-1"
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} />}
+        refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} tintColor={hue.accent} />}
       >
-        <View className="px-5 py-6">
-          <View className="mb-6 flex-row items-center justify-between gap-3">
-            <OrbIcon size={44} color={theme.accent} />
-            <View className="flex-1">
-              <Text className="mb-1 text-3xl font-bold text-gray-900 dark:text-gray-100" numberOfLines={1} adjustsFontSizeToFit>{SPLIT_ORB.name}</Text>
-              <Text className="text-sm text-gray-500 dark:text-gray-400">{SPLIT_ORB.tagline}</Text>
+        <Hero plain>
+          <View className="flex-row items-center gap-3 pt-2">
+            <View className="h-12 w-12 items-center justify-center rounded-full" style={{ backgroundColor: hue.main }}>
+              <OrbIcon size={28} color="#FFFFFF" />
             </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="New group"
-              onPress={newGroup}
-              className="h-11 w-11 items-center justify-center rounded-full bg-gray-100 active:opacity-60 dark:bg-gray-800"
-            >
-              <Ionicons name="add-circle" size={24} color="#3B82F6" />
-            </Pressable>
+            <View className="flex-1">
+              <Text accessibilityRole="header" className="text-3xl font-extrabold text-gray-900 dark:text-white" numberOfLines={1} adjustsFontSizeToFit>{SPLIT_ORB.name}</Text>
+              <Text className="text-sm font-medium text-gray-700 dark:text-gray-300">{SPLIT_ORB.tagline}</Text>
+            </View>
+            <HeaderButton icon="add" label="New group" onPress={newGroup} solid />
           </View>
+        </Hero>
 
+        <View className="px-5 pb-6 pt-5">
           {isLoading ? (
             <View className="h-60"><Loading /></View>
           ) : isError ? (
@@ -172,7 +140,7 @@ export default function GroupsScreen() {
                 </View>
               )}
               {view === "closed" ? (
-                closed.map((group) => <GroupRow key={group.id} group={group} />)
+                closed.map((group) => <GroupCard key={group.id} group={group} />)
               ) : open.length === 0 ? (
                 <Message
                   title="No open groups"
@@ -180,13 +148,7 @@ export default function GroupsScreen() {
                   action={<PrimaryButton label="New group" icon="add" onPress={newGroup} />}
                 />
               ) : (
-                <>
-                  <View className="mb-6 flex-row gap-3">
-                    <SummaryCard label="To Receive" icon="arrow-down" color="#3B82F6" background="#DBEAFE" totals={receive.totals} groups={receive.groups} />
-                    <SummaryCard label="To Pay" icon="arrow-up" color="#F59E0B" background="#FEF3C7" totals={pay.totals} groups={pay.groups} />
-                  </View>
-                  {open.map((group) => <GroupRow key={group.id} group={group} />)}
-                </>
+                open.map((group) => <GroupCard key={group.id} group={group} />)
               )}
             </>
           )}
@@ -195,10 +157,10 @@ export default function GroupsScreen() {
             <Pressable
               accessibilityRole="button"
               onPress={() => setIntroSeen(false)}
-              className="mt-3 min-h-11 flex-row items-center justify-center gap-1.5 active:opacity-60"
+              className="mt-1 min-h-11 flex-row items-center justify-center gap-1.5 active:opacity-60"
             >
-              <Ionicons name="help-circle-outline" size={18} color={theme.accent} />
-              <Text className="text-sm font-semibold text-blue-700 dark:text-blue-400">How {SPLIT_ORB.name} works</Text>
+              <Ionicons name="help-circle" size={18} color={hue.accent} />
+              <Text className="text-sm font-bold" style={{ color: hue.accent }}>How {SPLIT_ORB.name} works</Text>
             </Pressable>
           )}
         </View>
@@ -212,6 +174,6 @@ export default function GroupsScreen() {
           newGroup();
         }}
       />
-    </SafeAreaView>
+    </View>
   );
 }
