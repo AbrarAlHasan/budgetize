@@ -8,7 +8,7 @@ import { DatePicker } from "@/components/date-picker";
 import { BudgetSection, formatBase, useBudgetLink } from "@/components/split/budget-link";
 import { AmountField } from "@/components/split/fields";
 import { FormScreen } from "@/components/split/form-screen";
-import { Loading, MemberChips, Message, PrimaryButton } from "@/components/split/parts";
+import { ClosedNotice, Loading, MemberChips, Message, PrimaryButton } from "@/components/split/parts";
 import type { SplitGroup, SplitLink } from "@/db/schema/types";
 import { useAddSplitSettlement, useGroupLinks, useSplitGroup } from "@/hooks/queries/use-split-groups";
 import { useMarkInteractive } from "@/hooks/use-mark-interactive";
@@ -86,5 +86,6 @@ export default function SettleScreen() {
   if (!group || !links.data) {
     return <Message title="This group is no longer here" action={<PrimaryButton label="Go back" onPress={() => router.back()} />} />;
   }
+  if (group.closedAt) return <ClosedNotice />;
   return <SettleForm group={group} suggestion={params} links={links.data} />;
 }

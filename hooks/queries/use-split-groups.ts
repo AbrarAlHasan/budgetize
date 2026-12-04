@@ -84,6 +84,8 @@ export const useDeleteSplitGroup = () =>
   useSplitMutation(({ id, removeRecords }: { id: number; removeRecords: boolean }) =>
     splitRepository.deleteGroup(id, { removeRecords }),
   );
+export const useSetGroupClosed = () =>
+  useSplitMutation(({ id, closed }: { id: number; closed: boolean }) => splitRepository.setClosed(id, closed));
 export const useUnlinkTransaction = () => useSplitMutation((id: number) => unlinkTransaction(id));
 export const useSaveSplitExpense = () =>
   useSplitMutation((input: SaveSplitExpenseInput) => splitRepository.saveExpense(input));

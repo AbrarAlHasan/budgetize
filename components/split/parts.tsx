@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import { router } from "expo-router";
 import { useColorScheme } from "nativewind";
 import type { ComponentProps, ReactNode } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
@@ -245,6 +246,17 @@ export function Message({ title, body, action }: { title: string; body?: string;
       {body && <Text className="mt-2 text-center text-sm leading-5 text-gray-600 dark:text-gray-400">{body}</Text>}
       {action && <View className="mt-5 self-stretch">{action}</View>}
     </View>
+  );
+}
+
+/** Shown by a form reached for a group that has since been closed. */
+export function ClosedNotice() {
+  return (
+    <Message
+      title="This group is closed"
+      body="Reopen it from the group screen to make changes."
+      action={<PrimaryButton label="Go back" onPress={() => router.back()} />}
+    />
   );
 }
 

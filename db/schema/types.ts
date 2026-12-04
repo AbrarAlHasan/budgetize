@@ -334,6 +334,8 @@ export interface SplitSyncResult {
 
 export interface SplitGroup {
   sync: SplitGroupSync;
+  /** Set when the group is finished: it is kept, read-only, until reopened. */
+  closedAt: string | null;
   id: number;
   name: string;
   currency: string;

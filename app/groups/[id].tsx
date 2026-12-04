@@ -4,10 +4,11 @@ import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Pressable, ScrollView, Share, Text, View } from "react-native";
 
+import { SPLIT_ORB } from "@/components/split/orb-icon";
 import { Avatar, BalanceBars, BottomBar, Loading, Message, PrimaryButton, SectionLabel, Segmented, balanceTone, groupFigures, memberName, useSplitTheme } from "@/components/split/parts";
 import { SyncCard } from "@/components/split/sync-card";
 import type { SplitExpense, SplitGroup, SplitSettlement } from "@/db/schema/types";
-import { useDeleteSplitSettlement, useGroupLinks, useSplitGroup } from "@/hooks/queries/use-split-groups";
+import { useDeleteSplitSettlement, useGroupLinks, useSetGroupClosed, useSplitGroup } from "@/hooks/queries/use-split-groups";
 import { useMarkInteractive } from "@/hooks/use-mark-interactive";
 import { confirm } from "@/store/confirm-store";
 import { toast } from "@/store/toast-store";
@@ -35,6 +36,7 @@ function entriesByDate(group: SplitGroup): [string, Entry[]][] {
 const tabular = { fontVariant: ["tabular-nums" as const] };
 
 function ExpenseRow({ group, expense, recorded }: { group: SplitGroup; expense: SplitExpense; recorded: boolean }) {
+  const closed = !!group.closedAt;
   const theme = useSplitTheme();
   const payer = group.members.find((m) => m.id === expense.paidByMemberId);
   const me = group.members.find((m) => m.isMe);
@@ -44,8 +46,9 @@ function ExpenseRow({ group, expense, recorded }: { group: SplitGroup; expense: 
   const total = formatMoney(expense.amount, group.currency);
   return (
     <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${expense.title}, ${total}. ${paid}, ${share}.${recorded ? " In your accounts." : ""} Edit`}
+      accessibilityRole={closed ? "text" : "button"}
+      accessibilityLabel={`${expense.title}, ${total}. ${paid}, ${share}.${recorded ? " In your accounts." : ""}${closed ? "" : " Edit"}`}
+      disabled={closed}
       onPress={() => router.push({ pathname: "/groups/expense", params: { groupId: String(group.id), id: String(expense.id) } })}
       className="min-h-16 flex-row items-center gap-3 px-4 py-3 active:opacity-60"
     >
@@ -89,9 +92,13 @@ function PaymentRow({ group, payment, recorded }: { group: SplitGroup; payment: 
       </View>
       <Text className="flex-1 text-sm text-gray-600 dark:text-gray-400">{text}</Text>
       <Text className="text-sm font-semibold text-gray-700 dark:text-gray-300" style={tabular}>{amount}</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Delete repayment: ${text} ${amount}`} onPress={askToDelete} className="h-11 w-11 items-center justify-center">
-        <Ionicons name="trash-outline" size={18} color={theme.muted} />
-      </Pressable>
+      {group.closedAt ? (
+        <View className="h-11 w-3" />
+      ) : (
+        <Pressable accessibilityRole="button" accessibilityLabel={`Delete repayment: ${text} ${amount}`} onPress={askToDelete} className="h-11 w-11 items-center justify-center">
+          <Ionicons name="trash-outline" size={18} color={theme.muted} />
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -100,6 +107,7 @@ function Balances({ group }: { group: SplitGroup }) {
   const theme = useSplitTheme();
   const { balances } = groupFigures(group);
   const transfers = suggestTransfers(balances);
+  const closed = !!group.closedAt;
   const settle = (from?: number, to?: number, value?: number) =>
     router.push({
       pathname: "/groups/settle",
@@ -109,7 +117,7 @@ function Balances({ group }: { group: SplitGroup }) {
     <>
       <BalanceBars group={group} balances={balances} />
       <View className="mt-6">
-        <SectionLabel>{transfers.length ? "To settle up" : "Nothing to settle"}</SectionLabel>
+        <SectionLabel>{!transfers.length ? "Nothing to settle" : closed ? "Left unsettled" : "To settle up"}</SectionLabel>
         {transfers.map((t) => {
           const from = group.members.find((m) => m.id === t.fromMemberId);
           const to = group.members.find((m) => m.id === t.toMemberId);
@@ -118,8 +126,9 @@ function Balances({ group }: { group: SplitGroup }) {
           return (
             <Pressable
               key={`${t.fromMemberId}-${t.toMemberId}`}
-              accessibilityRole="button"
-              accessibilityLabel={`${sentence} ${amount}. Record this repayment`}
+              accessibilityRole={closed ? "text" : "button"}
+              accessibilityLabel={`${sentence} ${amount}.${closed ? "" : " Record this repayment"}`}
+              disabled={closed}
               onPress={() => settle(t.fromMemberId, t.toMemberId, t.amount)}
               className="mb-3 rounded-2xl bg-white p-4 active:opacity-70 dark:bg-gray-900"
             >
@@ -131,14 +140,16 @@ function Balances({ group }: { group: SplitGroup }) {
               </View>
               <View className="mt-2 flex-row items-center justify-between gap-3">
                 <Text className="flex-1 text-sm text-gray-600 dark:text-gray-400">{sentence}</Text>
-                <Text className="text-sm font-semibold text-blue-700 dark:text-blue-400">Mark paid</Text>
+                {!closed && <Text className="text-sm font-semibold text-blue-700 dark:text-blue-400">Mark paid</Text>}
               </View>
             </Pressable>
           );
         })}
-        <Pressable accessibilityRole="button" onPress={() => settle()} className="min-h-11 items-center justify-center">
-          <Text className="text-sm font-semibold text-blue-700 dark:text-blue-400">Record a different payment</Text>
-        </Pressable>
+        {!closed && (
+          <Pressable accessibilityRole="button" onPress={() => settle()} className="min-h-11 items-center justify-center">
+            <Text className="text-sm font-semibold text-blue-700 dark:text-blue-400">Record a different payment</Text>
+          </Pressable>
+        )}
       </View>
     </>
   );
@@ -151,6 +162,7 @@ export default function GroupScreen() {
   const { data: group, isLoading } = useSplitGroup(id);
   const [tab, setTab] = useState<"expenses" | "balances">("expenses");
   const { data: links = [] } = useGroupLinks(id);
+  const setClosed = useSetGroupClosed();
 
   if (isLoading) {
     return <Loading />;
@@ -177,21 +189,49 @@ export default function GroupScreen() {
     }
   };
 
+  const closed = !!group.closedAt;
+  const askToClose = () => {
+    const left =
+      mine !== 0
+        ? ` Not everyone is settled up: ${mine > 0 ? "you get back" : "you owe"} ${formatMoney(Math.abs(mine), group.currency)}, which leaves your totals.`
+        : suggestTransfers(balances).length
+          ? " Some people in it still owe each other."
+          : "";
+    confirm({
+      title: `Close ${group.name}?`,
+      message: `It moves to Closed and you can reopen it any time. Nothing is deleted${links.length ? ", including what it added to your accounts" : ""}.${left}`,
+      confirmLabel: "Close group",
+      onConfirm: () =>
+        setClosed.mutate(
+          { id: group.id, closed: true },
+          {
+            onSuccess: () => {
+              toast.success("Group closed");
+              router.back();
+            },
+          },
+        ),
+    });
+  };
+  const reopen = () => setClosed.mutate({ id: group.id, closed: false }, { onSuccess: () => toast.success("Group reopened") });
+
   return (
     <View className="flex-1 bg-gray-50 dark:bg-black">
       <Stack.Screen
         options={{
           ...theme.header,
           title: group.name,
-          headerBackTitle: "Groups",
+          headerBackTitle: SPLIT_ORB.name,
           headerRight: () => (
             <View className="flex-row">
               <Pressable accessibilityRole="button" accessibilityLabel="Share summary" onPress={share} className="h-11 w-11 items-center justify-center">
                 <Ionicons name="share-outline" size={22} color={theme.accent} />
               </Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel="Edit group" onPress={() => router.push({ pathname: "/groups/edit", params: { id: String(group.id) } })} className="h-11 w-11 items-center justify-center">
-                <Ionicons name="create-outline" size={22} color={theme.accent} />
-              </Pressable>
+              {!closed && (
+                <Pressable accessibilityRole="button" accessibilityLabel="Edit group" onPress={() => router.push({ pathname: "/groups/edit", params: { id: String(group.id) } })} className="h-11 w-11 items-center justify-center">
+                  <Ionicons name="create-outline" size={22} color={theme.accent} />
+                </Pressable>
+              )}
             </View>
           ),
         }}
@@ -206,13 +246,27 @@ export default function GroupScreen() {
         <Text className="mb-5 mt-1 text-sm text-gray-500 dark:text-gray-400">
           {formatMoney(total, group.currency)} spent by {group.members.length} people
         </Text>
-        <SyncCard group={group} links={links} />
+        {closed ? (
+          <View accessible className="mb-5 flex-row items-start gap-3 rounded-2xl bg-white p-4 dark:bg-gray-900">
+            <Ionicons name="lock-closed-outline" size={18} color={theme.muted} />
+            <View className="flex-1">
+              <Text className="text-base font-semibold text-gray-900 dark:text-gray-100">
+                Closed on {format(parseISO(group.closedAt!), "d MMM yyyy")}
+              </Text>
+              <Text className="text-sm leading-5 text-gray-600 dark:text-gray-400">
+                Kept for your records{links.length ? ", along with what it added to your accounts" : ""}. Reopen it to make changes.
+              </Text>
+            </View>
+          </View>
+        ) : (
+          <SyncCard group={group} links={links} />
+        )}
         <Segmented options={[{ value: "expenses", label: "Expenses" }, { value: "balances", label: "Balances" }]} value={tab} onChange={setTab} />
         <View className="mt-5">
           {tab === "balances" ? (
             <Balances group={group} />
           ) : days.length === 0 ? (
-            <Message title="No expenses yet" body="Add the first thing someone paid for. The split and the balances are worked out for you." />
+            <Message title="No expenses yet" body={closed ? undefined : "Add the first thing someone paid for. The split and the balances are worked out for you."} />
           ) : (
             days.map(([date, entries]) => (
               <View key={date} className="mb-4">
@@ -232,9 +286,19 @@ export default function GroupScreen() {
             ))
           )}
         </View>
+        {!closed && (
+          <Pressable accessibilityRole="button" onPress={askToClose} className="mt-2 min-h-11 flex-row items-center justify-center gap-2 active:opacity-60">
+            <Ionicons name="lock-closed-outline" size={16} color={theme.muted} />
+            <Text className="text-sm font-semibold text-gray-700 dark:text-gray-300">Close group</Text>
+          </Pressable>
+        )}
       </ScrollView>
       <BottomBar>
-        <PrimaryButton label="Add expense" icon="add" onPress={() => router.push({ pathname: "/groups/expense", params: { groupId: String(group.id) } })} />
+        {closed ? (
+          <PrimaryButton label="Reopen group" icon="lock-open-outline" busy={setClosed.isPending} onPress={reopen} />
+        ) : (
+          <PrimaryButton label="Add expense" icon="add" onPress={() => router.push({ pathname: "/groups/expense", params: { groupId: String(group.id) } })} />
+        )}
       </BottomBar>
     </View>
   );

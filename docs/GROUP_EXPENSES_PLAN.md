@@ -1,5 +1,7 @@
 # Group expenses (Tricount-style): version 1 plan
 
+In the app the feature is called **Split Orb**, tagline "Group share, made simple" (`components/split/orb-icon.tsx`). Single groups are still called groups.
+
 Local only. No server, no accounts for members. Data is shaped so sync can be added later.
 
 **Status:** build steps 1 to 5 are done, including the budget link (sections 3 and 4). From step 6, a backup and restore on the simulator is still to be done.
@@ -75,6 +77,14 @@ Existing records keep their account and rate; the ones chosen when starting appl
 
 Checked on the iPhone 17 Pro simulator with a same-currency group: start, stop, edit while stopped, start again (the record is updated) and remove. A different currency, repayments, and restarting after deletions are covered only by `tests/split/split-sync.test.ts`.
 
+### First visit
+
+The first time the tab is opened, a full-screen modal lets the user try it: tapping friends in and out of a dinner splits an orb live (`components/split/intro.tsx`). The `splitOrbIntroSeen` setting remembers the dismissal; "How Split Orb works" under the group list shows it again.
+
+### Closing a group
+
+A finished group can be closed instead of deleted, and reopened later (migration 015). Closed groups are listed under "Closed" on the Split Orb tab and are left out of the "To Receive" and "To Pay" totals. They are read-only: no new or changed entries, group edits or sync changes. Records in your accounts and the sync state stay as they are, so reopening carries on from there. A group can be closed while people still owe each other; the confirmation says so. Reopen a group before deleting it.
+
 ## 4. Account balance when you pay for everyone
 
 Recording only your share keeps spending reports right but makes the account balance wrong. You pay $100 for four people: $100 leaves your account, your share is $25.
@@ -94,14 +104,14 @@ Every table has `id` (local integer, which backup verification uses), `uid` (UUI
 
 | Table | Main columns |
 |---|---|
-| `split_groups` | name, currency, sync_state, sync_account_id, sync_base_currency, sync_rate (migration 014) |
+| `split_groups` | name, currency, sync_state, sync_account_id, sync_base_currency, sync_rate (migration 014), closed_at (015) |
 | `split_members` | group_id, name, is_me |
 | `split_expenses` | group_id, title, amount, paid_by_member_id, date, split_type, note |
 | `split_shares` | expense_id, member_id, weight, amount |
 | `split_settlements` | group_id, from_member_id, to_member_id, amount, date |
 | `split_links` (migration 013) | expense_id or settlement_id, transaction_id (empty for settlements), account_id, base_currency, rate, adjustment, note (as last written to the transaction) |
 
-A form offers the synced group's account and rate, otherwise the ones last used in the group. Groups cannot be archived.
+A form offers the synced group's account and rate, otherwise the ones last used in the group. Finished groups can be closed (section 3).
 
 Rules:
 
@@ -115,7 +125,7 @@ Rules:
 1. **Calculations** (`utils/split.ts`): split, balances and transfers as pure functions. Tests in `tests/split/`.
 2. **Storage:** migration 012 in `db/migrations/`, types in `db/schema/types.ts`, repositories.
 3. **Backup:** add the tables to `services/backup/core/registry.ts`, set `SCHEMA_VERSION` to 12, update the table count in `tests/backup/backup.test.ts` (step 5 raised the version to 13), and add the tables to `utils/clear-database.ts` if it lists them.
-4. **Screens:** group list, group detail (expenses, balances), group form, expense form, settle up, share summary. Query hooks in `hooks/queries/`. Entry point: a "Groups" tab, turned on or off in Settings like Exchange.
+4. **Screens:** group list, group detail (expenses, balances), group form, expense form, settle up, share summary. Query hooks in `hooks/queries/`. Entry point: the Split Orb tab, turned on or off in Settings like Exchange.
 5. **Budget link:** conversion and the change table in section 3 as pure functions (`utils/split-link.ts`), account picker and conversion field in the expense form, locked fields and unlink in the transaction screens, adjustments in `hooks/queries/use-account-summary.ts` and `utils/account-balance.ts`. Check dashboard, reports, widgets and Excel export for correct totals.
 6. **Verify:** `npm test`, `npm run lint`, then on the running iPhone 17 Pro simulator, including a backup and restore with a USD group linked to an INR account.
 
@@ -123,6 +133,7 @@ Steps 1 to 4 give a usable feature. Step 5 touches existing screens and balances
 
 ## 7. Risks
 
-- Older app versions cannot restore a backup that contains group data.
+- Older app versions cannot restore any backup made by a newer schema, with or without groups.
+- Restoring replaces everything, so a backup from before Split Orb removes the groups on the phone.
 - Adjustments change how account balances are calculated; `tests/split/` covers the link rules and storage.
 - Without sync, each person's copy of a group is independent.

@@ -50,6 +50,7 @@ export interface TransactionLink {
   expenseId: number;
   /** The group's sync is stopped, so the transaction is left alone for now. */
   paused: boolean;
+  closed: boolean;
   /** False while paused, and once the group or the expense is deleted: the transaction is then the user's. */
   following: boolean;
   sameCurrency: boolean;
@@ -343,7 +344,7 @@ async function readTransactionLink(db: Db, transactionId: number) {
   const [row] = await rowsOf(
     db,
     `SELECT l.*, g.id AS group_id, g.name AS group_name, g.currency AS group_currency,
-            g.deleted_at AS group_deleted, g.sync_state, e.deleted_at AS expense_deleted,
+            g.deleted_at AS group_deleted, g.closed_at AS group_closed, g.sync_state, e.deleted_at AS expense_deleted,
             e.paid_by_member_id, e.amount AS expense_amount, s.amount AS share_amount,
             m.id AS me_id
      FROM split_links l
@@ -365,6 +366,7 @@ export async function findTransactionLink(transactionId: number): Promise<Transa
     groupId: row.group_id,
     groupName: await decrypt(row.group_name),
     expenseId: row.expense_id,
+    closed: !row.group_deleted && !!row.group_closed,
     paused: !row.group_deleted && !row.expense_deleted && row.sync_state === "paused",
     following: !row.group_deleted && !row.expense_deleted && row.sync_state !== "paused",
     sameCurrency: row.base_currency === row.group_currency,

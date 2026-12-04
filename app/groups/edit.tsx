@@ -5,7 +5,7 @@ import { Pressable, Switch, Text, TextInput, View } from "react-native";
 
 import { DeleteLink, Field } from "@/components/split/fields";
 import { FormScreen } from "@/components/split/form-screen";
-import { Loading, Message, PrimaryButton, SectionLabel, useSplitTheme } from "@/components/split/parts";
+import { ClosedNotice, Loading, Message, PrimaryButton, SectionLabel, useSplitTheme } from "@/components/split/parts";
 import { BottomSheetSelect } from "@/components/ui/bottom-sheet-select";
 import type { SplitGroup } from "@/db/schema/types";
 import { useDeleteSplitGroup, useGroupLinks, useSaveSplitGroup, useSplitGroup } from "@/hooks/queries/use-split-groups";
@@ -32,6 +32,7 @@ export default function EditGroupScreen() {
   if (id && !group) {
     return <Message title="This group is no longer here" action={<PrimaryButton label="Go back" onPress={() => router.back()} />} />;
   }
+  if (group?.closedAt) return <ClosedNotice />;
   return <GroupForm group={group ?? undefined} />;
 }
 

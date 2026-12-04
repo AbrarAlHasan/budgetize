@@ -88,6 +88,7 @@ async function loadGroup(db: Db, row: Row): Promise<SplitGroup> {
     id,
     name: await decrypt(row.name),
     currency: row.currency,
+    closedAt: row.closed_at ?? null,
     sync: {
       state: row.sync_state,
       accountId: row.sync_account_id,
@@ -155,6 +156,19 @@ async function groupContext(db: Db, groupId: number) {
   };
 }
 
+const CLOSED = "This group is closed. Reopen it to make changes.";
+
+async function assertOpen(db: Db, groupId: number) {
+  const rows = await live(db, "SELECT 1 FROM split_groups WHERE id = ? AND closed_at IS NOT NULL", [groupId]);
+  if (rows.length > 0) throw new SplitRuleError(CLOSED);
+}
+
+/** The group an expense or repayment belongs to. */
+async function groupOf(db: Db, table: "split_expenses" | "split_settlements", id: number) {
+  const [row] = await live(db, `SELECT group_id FROM ${table} WHERE id = ?`, [id]);
+  return row.group_id as number;
+}
+
 /** The rate typed last is the one offered for the next new record. */
 async function rememberRate(db: Db, groupId: number, now: string, state: string, choice: SplitLinkChoice) {
   if (state === "on" && choice) {
@@ -208,6 +222,7 @@ export const splitRepository = {
     return inTransaction(async (db, now) => {
       let groupId = input.id;
       if (groupId) {
+        await assertOpen(db, groupId);
         const [current] = await live(db, "SELECT currency FROM split_groups WHERE id = ?", [groupId]);
         if (current.currency !== input.currency) {
           const used = await live(
@@ -260,6 +275,13 @@ export const splitRepository = {
     });
   },
 
+  /** Closing keeps entries, sync and records as they are; reopening carries on from there. */
+  async setClosed(id: number, closed: boolean): Promise<void> {
+    const db = await getDatabase();
+    const now = new Date().toISOString();
+    await update(db, "split_groups", id, now, { closed_at: closed ? now : null });
+  },
+
   async saveExpense(input: SaveSplitExpenseInput): Promise<BudgetChange | null> {
     const total = input.shares.reduce((sum, s) => sum + s.amount, 0);
     if (!input.title.trim()) {
@@ -281,6 +303,7 @@ export const splitRepository = {
     );
 
     return inTransaction(async (db, now) => {
+      await assertOpen(db, input.groupId);
       await assertMembers(db, input.groupId, [input.paidByMemberId, ...input.shares.map((s) => s.memberId)]);
       let expenseId = input.id;
       if (expenseId) {
@@ -305,6 +328,7 @@ export const splitRepository = {
 
   async deleteExpense(id: number): Promise<void> {
     await inTransaction(async (db, now) => {
+      await assertOpen(db, await groupOf(db, "split_expenses", id));
       if (!(await isPaused(db, "split_expenses", id))) await removeExpenseLink(db, now, id);
       await softDelete(db, "split_expenses", id, now);
     });
@@ -316,6 +340,7 @@ export const splitRepository = {
     }
     const amount = await encryptAmount(input.amount);
     await inTransaction(async (db, now) => {
+      await assertOpen(db, input.groupId);
       await assertMembers(db, input.groupId, [input.fromMemberId, input.toMemberId]);
       const id = await insert(db, "split_settlements", now, {
         group_id: input.groupId,
@@ -339,6 +364,7 @@ export const splitRepository = {
 
   async deleteSettlement(id: number): Promise<void> {
     await inTransaction(async (db, now) => {
+      await assertOpen(db, await groupOf(db, "split_settlements", id));
       if (!(await isPaused(db, "split_settlements", id))) await removeSettlementLink(db, now, id);
       await softDelete(db, "split_settlements", id, now);
     });
@@ -349,6 +375,7 @@ export const splitRepository = {
     return inTransaction(async (db, now) => {
       const [row] = await live(db, "SELECT * FROM split_groups WHERE id = ? AND deleted_at IS NULL", [groupId]);
       if (!row) throw new SplitRuleError("This group is no longer here.");
+      await assertOpen(db, groupId);
       const account = await live(db, "SELECT 1 FROM accounts WHERE id = ? AND deleted_at IS NULL", [choice.accountId]);
       if (account.length === 0) throw new SplitRuleError("Choose an account.");
       await update(db, "split_groups", groupId, now, {
@@ -363,12 +390,14 @@ export const splitRepository = {
 
   async stopSync(groupId: number): Promise<void> {
     const db = await getDatabase();
+    await assertOpen(db, groupId);
     await update(db, "split_groups", groupId, new Date().toISOString(), { sync_state: "paused" });
   },
 
   /** Deletes everything the group put into the user's expenses and turns sync off. */
   async removeSync(groupId: number): Promise<void> {
     await inTransaction(async (db, now) => {
+      await assertOpen(db, groupId);
       await removeGroupLinks(db, now, groupId);
       await update(db, "split_groups", groupId, now, {
         sync_state: "off",

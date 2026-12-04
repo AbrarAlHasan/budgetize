@@ -1,5 +1,5 @@
 /** Highest migration version in db/migrations/runner.ts. A test keeps the two in step. */
-export const SCHEMA_VERSION = 14;
+export const SCHEMA_VERSION = 15;
 
 export type EncryptedKind = "text" | "number";
 

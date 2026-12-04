@@ -1,10 +1,14 @@
 import { Ionicons } from "@expo/vector-icons";
+import { format, parseISO } from "date-fns";
 import { router } from "expo-router";
+import { useIsFocused } from "expo-router/react-navigation";
 import { useState } from "react";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { AvatarStack, Loading, Message, PrimaryButton, balanceTone, groupFigures, useSplitTheme } from "@/components/split/parts";
+import { SplitOrbIntro } from "@/components/split/intro";
+import { OrbIcon, SPLIT_ORB } from "@/components/split/orb-icon";
+import { AvatarStack, Loading, Message, PrimaryButton, Segmented, balanceTone, groupFigures, useSplitTheme } from "@/components/split/parts";
 import type { SplitGroup } from "@/db/schema/types";
 import { useSplitGroups } from "@/hooks/queries/use-split-groups";
 import { useMarkInteractive } from "@/hooks/use-mark-interactive";
@@ -55,11 +59,14 @@ function GroupRow({ group }: { group: SplitGroup }) {
   const status = mine === 0 ? "Settled up" : mine > 0 ? "You get back" : "You owe";
   const amount = mine === 0 ? "" : formatMoney(Math.abs(mine), group.currency);
   const theme = useSplitTheme();
-  const sync = {
+  const badge = {
     on: { icon: "sync" as const, color: theme.positive, label: "Synced" },
     paused: { icon: "pause-circle-outline" as const, color: theme.negative, label: "Sync stopped" },
     off: null,
   }[group.sync.state];
+  const sync = group.closedAt
+    ? { icon: "lock-closed-outline" as const, color: theme.muted, label: `Closed ${format(parseISO(group.closedAt), "d MMM yyyy")}` }
+    : badge;
   return (
     <Pressable
       accessibilityRole="button"
@@ -94,6 +101,7 @@ function GroupRow({ group }: { group: SplitGroup }) {
 
 export default function GroupsScreen() {
   useMarkInteractive();
+  const theme = useSplitTheme();
   const appCurrency = useSettingsStore((state) => state.settings.currency) || "INR";
   const { data: groups = [], isLoading, isError, refetch } = useSplitGroups();
   // Only a pull shows the spinner; a refetch after saving must not push the list down.
@@ -102,10 +110,21 @@ export default function GroupsScreen() {
     setPulling(true);
     refetch().finally(() => setPulling(false));
   };
+  const open = groups.filter((group) => !group.closedAt);
+  const closed = groups
+    .filter((group) => group.closedAt)
+    .sort((a, b) => b.closedAt!.localeCompare(a.closedAt!));
+  const [picked, setPicked] = useState<"open" | "closed">("open");
+  const view = closed.length ? picked : "open";
   const { receive, pay } = positionTotals(
-    groups.map((group) => ({ currency: group.currency, mine: groupFigures(group).mine })),
+    open.map((group) => ({ currency: group.currency, mine: groupFigures(group).mine })),
     appCurrency,
   );
+  const introSeen = useSettingsStore((state) => state.settings.splitOrbIntroSeen);
+  const setIntroSeen = useSettingsStore((state) => state.updateSplitOrbIntroSeen);
+
+  // A modal sits above every tab, so it is only up while this one is in front.
+  const focused = useIsFocused();
 
   return (
     <SafeAreaView className="flex-1 bg-gray-50 dark:bg-black" edges={["top"]}>
@@ -116,9 +135,10 @@ export default function GroupsScreen() {
       >
         <View className="px-5 py-6">
           <View className="mb-6 flex-row items-center justify-between gap-3">
+            <OrbIcon size={44} color={theme.accent} />
             <View className="flex-1">
-              <Text className="mb-1 text-3xl font-bold text-gray-900 dark:text-gray-100">Groups</Text>
-              <Text className="text-sm text-gray-500 dark:text-gray-400">Split shared costs and settle up</Text>
+              <Text className="mb-1 text-3xl font-bold text-gray-900 dark:text-gray-100" numberOfLines={1} adjustsFontSizeToFit>{SPLIT_ORB.name}</Text>
+              <Text className="text-sm text-gray-500 dark:text-gray-400">{SPLIT_ORB.tagline}</Text>
             </View>
             <Pressable
               accessibilityRole="button"
@@ -142,15 +162,56 @@ export default function GroupsScreen() {
             />
           ) : (
             <>
-              <View className="mb-6 flex-row gap-3">
-                <SummaryCard label="To Receive" icon="arrow-down" color="#3B82F6" background="#DBEAFE" totals={receive.totals} groups={receive.groups} />
-                <SummaryCard label="To Pay" icon="arrow-up" color="#F59E0B" background="#FEF3C7" totals={pay.totals} groups={pay.groups} />
-              </View>
-              {groups.map((group) => <GroupRow key={group.id} group={group} />)}
+              {closed.length > 0 && (
+                <View className="mb-5">
+                  <Segmented
+                    options={[{ value: "open", label: `Open (${open.length})` }, { value: "closed", label: `Closed (${closed.length})` }]}
+                    value={view}
+                    onChange={setPicked}
+                  />
+                </View>
+              )}
+              {view === "closed" ? (
+                closed.map((group) => <GroupRow key={group.id} group={group} />)
+              ) : open.length === 0 ? (
+                <Message
+                  title="No open groups"
+                  body="Start a new one, or reopen a closed group."
+                  action={<PrimaryButton label="New group" icon="add" onPress={newGroup} />}
+                />
+              ) : (
+                <>
+                  <View className="mb-6 flex-row gap-3">
+                    <SummaryCard label="To Receive" icon="arrow-down" color="#3B82F6" background="#DBEAFE" totals={receive.totals} groups={receive.groups} />
+                    <SummaryCard label="To Pay" icon="arrow-up" color="#F59E0B" background="#FEF3C7" totals={pay.totals} groups={pay.groups} />
+                  </View>
+                  {open.map((group) => <GroupRow key={group.id} group={group} />)}
+                </>
+              )}
             </>
+          )}
+
+          {!isLoading && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setIntroSeen(false)}
+              className="mt-3 min-h-11 flex-row items-center justify-center gap-1.5 active:opacity-60"
+            >
+              <Ionicons name="help-circle-outline" size={18} color={theme.accent} />
+              <Text className="text-sm font-semibold text-blue-700 dark:text-blue-400">How {SPLIT_ORB.name} works</Text>
+            </Pressable>
           )}
         </View>
       </ScrollView>
+      <SplitOrbIntro
+        visible={focused && !isLoading && !introSeen}
+        hasGroups={groups.length > 0}
+        onDone={() => setIntroSeen(true)}
+        onNewGroup={() => {
+          setIntroSeen(true);
+          newGroup();
+        }}
+      />
     </SafeAreaView>
   );
 }

@@ -28,6 +28,9 @@ export async function makePaymentModeNullable(db: SQLite.SQLiteDatabase): Promis
 
   log('Making payment_mode nullable in transactions table');
 
+  // Added by migration 002, so it has to be carried into the rebuilt table.
+  const hasCategoryId = tableInfo.some((col) => col.name === 'category_id');
+
   // Start transaction
   await db.execAsync('BEGIN TRANSACTION');
 
@@ -47,18 +50,16 @@ export async function makePaymentModeNullable(db: SQLite.SQLiteDatabase): Promis
         deleted_at TEXT,
         remote_id TEXT,
         is_synced INTEGER NOT NULL DEFAULT 0,
+        ${hasCategoryId ? 'category_id INTEGER REFERENCES categories(id),' : ''}
         FOREIGN KEY (account_id) REFERENCES accounts(id)
       )
     `);
 
     // Copy data from old table to new table
-    await db.execAsync(`
-      INSERT INTO transactions_new 
-      (id, account_id, amount, type, date, note, payment_mode, created_at, updated_at, deleted_at, remote_id, is_synced)
-      SELECT 
-        id, account_id, amount, type, date, note, payment_mode, created_at, updated_at, deleted_at, remote_id, is_synced
-      FROM transactions
-    `);
+    const columns =
+      'id, account_id, amount, type, date, note, payment_mode, created_at, updated_at, deleted_at, remote_id, is_synced' +
+      (hasCategoryId ? ', category_id' : '');
+    await db.execAsync(`INSERT INTO transactions_new (${columns}) SELECT ${columns} FROM transactions`);
 
     // Drop old table
     await db.execAsync('DROP TABLE transactions');
@@ -83,3 +84,23 @@ export async function makePaymentModeNullable(db: SQLite.SQLiteDatabase): Promis
   }
 }
 
+/**
+ * Earlier versions of this migration dropped category_id and some indexes when
+ * they rebuilt the table. Puts them back on databases that went through that.
+ * The lost category choices cannot be recovered. Safe to run on every start.
+ */
+export async function repairTransactionsTable(db: SQLite.SQLiteDatabase): Promise<void> {
+  const tableInfo = await db.getAllAsync<{ name: string }>('PRAGMA table_info(transactions)');
+  if (!tableInfo.some((col) => col.name === 'category_id')) {
+    log('Restoring the missing category_id column on transactions');
+    await db.execAsync('ALTER TABLE transactions ADD COLUMN category_id INTEGER REFERENCES categories(id)');
+  }
+  await db.execAsync(`
+    CREATE INDEX IF NOT EXISTS idx_transactions_category_id ON transactions(category_id);
+    CREATE INDEX IF NOT EXISTS idx_transactions_date_deleted ON transactions(date, deleted_at);
+    CREATE INDEX IF NOT EXISTS idx_transactions_date_deleted_type ON transactions(date, deleted_at, type);
+    CREATE INDEX IF NOT EXISTS idx_transactions_account_date ON transactions(account_id, date, deleted_at);
+    CREATE INDEX IF NOT EXISTS idx_transactions_category_date ON transactions(category_id, date, deleted_at);
+    CREATE INDEX IF NOT EXISTS idx_transactions_type_date ON transactions(type, date, deleted_at);
+  `);
+}

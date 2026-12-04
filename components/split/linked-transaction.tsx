@@ -1,9 +1,9 @@
 /** What the transaction screens show and ask when a record came from a group. */
-import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { Pressable, Text, View } from "react-native";
 
 import { formatBase } from "@/components/split/budget-link";
+import { OrbIcon } from "@/components/split/orb-icon";
 import { useSplitTheme } from "@/components/split/parts";
 import { useUnlinkTransaction } from "@/hooks/queries/use-split-groups";
 import { findTransactionLink, type TransactionLink } from "@/repositories/split-link.repository";
@@ -54,20 +54,24 @@ export function LinkedBanner({ link, transactionId }: { link: TransactionLink; t
   return (
     <View className="mx-4 mt-4 rounded-2xl bg-white p-4 pb-1 dark:bg-gray-900">
       <View className="flex-row items-center gap-2">
-        <Ionicons name="people" size={18} color={theme.accent} />
+        <OrbIcon size={18} color={theme.accent} />
         <Text className="flex-1 text-base font-semibold text-gray-900 dark:text-gray-100">From {link.groupName}</Text>
       </View>
       <Text className="mt-1 text-sm leading-5 text-gray-600 dark:text-gray-400">
-        {link.paused
+        {link.closed
+          ? "This group is closed. Reopen it to change what follows the group."
+          : link.paused
           ? "Sync is stopped, so group changes do not reach this. Starting it again replaces the amount and date with the group's."
           : link.sameCurrency
           ? "Amount and date follow the group. The account, category, tags and note are yours."
           : "The date follows the group. If your bank charged a different amount, correct it here."}
       </Text>
       <View className="flex-row">
-        {action("Edit in group", () =>
-          router.push({ pathname: "/groups/expense", params: { groupId: String(link.groupId), id: String(link.expenseId) } }),
-        )}
+        {link.closed
+          ? action("Open group", () => router.push({ pathname: "/groups/[id]", params: { id: String(link.groupId) } }))
+          : action("Edit in group", () =>
+              router.push({ pathname: "/groups/expense", params: { groupId: String(link.groupId), id: String(link.expenseId) } }),
+            )}
         {action("Unlink", askToUnlink)}
       </View>
     </View>

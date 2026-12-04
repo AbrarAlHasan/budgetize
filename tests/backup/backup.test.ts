@@ -24,7 +24,7 @@ import * as SecureStore from "../support/stubs/expo-secure-store.ts";
 import { TestDatabase, sha256 } from "../support/db.ts";
 
 const SETTINGS = {
-  appSettings: { currency: "INR", defaultTagIds: [1] },
+  appSettings: { currency: "INR", defaultTagIds: [1], splitOrbIntroSeen: true },
   notificationPreferences: { reminder: { enabled: true, frequency: 2 } },
 };
 
@@ -140,6 +140,60 @@ test("upgrading adds the opening balance without touching existing accounts", as
     await db.getAllAsync("SELECT * FROM accounts"),
     before.map((row) => ({ ...row, opening_balance: null })),
   );
+});
+
+/** The first releases required a payment mode, so migration 006 rebuilds the table. */
+async function oldInstall(): Promise<TestDatabase> {
+  const db = new TestDatabase();
+  await db.execAsync(`
+    CREATE TABLE transactions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, account_id INTEGER NOT NULL, amount TEXT NOT NULL,
+      type TEXT NOT NULL, date TEXT NOT NULL, note TEXT, payment_mode TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      deleted_at TEXT, remote_id TEXT, is_synced INTEGER NOT NULL DEFAULT 0
+    );
+  `);
+  return db;
+}
+
+const transactionShape = async (db: TestDatabase) => ({
+  columns: (await db.getAllAsync<{ name: string }>("PRAGMA table_info(transactions)")).map((c) => c.name).sort(),
+  indexes: (await db.getAllAsync<{ name: string }>(
+    "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'transactions' ORDER BY name",
+  )).map((i) => i.name),
+});
+
+test("upgrading a very old install keeps each transaction's category", async () => {
+  const db = await oldInstall();
+  // Stop before 006, as an install of that time did, and give a row a category.
+  await db.execAsync(`
+    CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT);
+    INSERT INTO schema_migrations (version, name) VALUES (6, 'held back');
+  `);
+  await runMigrations(db as never);
+  await db.runAsync(
+    "INSERT INTO transactions (id, account_id, category_id, amount, type, date, payment_mode) VALUES (1, 1, 3, 'a', 'expense', '2025-11-20', 'cash')",
+  );
+  await db.execAsync("DELETE FROM schema_migrations WHERE version = 6");
+
+  await runMigrations(db as never);
+
+  assert.deepEqual(await db.getAllAsync("SELECT category_id, payment_mode FROM transactions"), [
+    { category_id: 3, payment_mode: "cash" },
+  ]);
+  assert.deepEqual(await transactionShape(db), await transactionShape(await newDatabase()));
+});
+
+test("a database that already lost the category column is repaired", async () => {
+  const db = await newDatabase();
+  for (const index of ["category_id", "category_date"]) {
+    await db.execAsync(`DROP INDEX idx_transactions_${index}`);
+  }
+  await db.execAsync("ALTER TABLE transactions DROP COLUMN category_id");
+
+  await runMigrations(db as never);
+
+  assert.deepEqual(await transactionShape(db), await transactionShape(await newDatabase()));
 });
 
 test("opening balance is part of the account balance", () => {
@@ -263,6 +317,25 @@ async function legacyFiles(overrides: Partial<LegacyFiles> = {}): Promise<Legacy
     ...overrides,
   };
 }
+
+test("a backup from the released app, without Split Orb, restores", async () => {
+  const source = await newDatabase();
+  await seed(source, 5);
+  const loaded = await decodeBackup((await makeFile(source)).bytes, sha256);
+  const old: LoadedBackup = structuredClone(loaded);
+  old.schemaVersion = 11;
+  for (const name of Object.keys(old.tables).filter((n) => n.startsWith("split_"))) {
+    old.tables[name] = [];
+  }
+  const target = await newDatabase();
+  await target.runAsync("INSERT INTO split_groups (id, uid, created_at, updated_at, name, currency) VALUES (1, 'g', 'n', 'n', 'x', 'INR')");
+
+  await restore(target, old, await deviceKey());
+
+  // A restore replaces everything, so groups made since that backup are gone.
+  assert.deepEqual(await target.getAllAsync("SELECT id FROM split_groups"), []);
+  assert.equal((await target.getAllAsync("SELECT id FROM transactions")).length, 5);
+});
 
 test("an old zip database restores, in both stored settings shapes", async () => {
   const old = await newDatabase();

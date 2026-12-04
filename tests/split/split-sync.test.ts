@@ -6,8 +6,15 @@ import { accountRepository } from "../../repositories/account.repository.ts";
 import { findAccountAdjustments, findGroupLinks, findTransactionLink, unlinkTransaction } from "../../repositories/split-link.repository.ts";
 import { splitRepository, SplitRuleError } from "../../repositories/split.repository.ts";
 import { transactionRepository } from "../../repositories/transaction.repository.ts";
+import { hexToKey } from "../../services/backup/core/cipher.ts";
+import { decodeTables, encryptTables, readTables } from "../../services/backup/core/codec.ts";
+import { decodeBackup, encodeBackup } from "../../services/backup/core/format.ts";
+import { replaceAllData } from "../../services/backup/core/import.ts";
 import { decrypt, decryptAmount, encrypt } from "../../services/encryption.ts";
 import { splitAmount } from "../../utils/split.ts";
+import { sha256, type TestDatabase } from "../support/db.ts";
+import { getRandomBytes } from "../support/stubs/expo-crypto.ts";
+import * as SecureStore from "../support/stubs/expo-secure-store.ts";
 
 const rule = (pattern: RegExp) => (error: Error) => pattern.test(error.message);
 
@@ -138,4 +145,74 @@ test("a refused start changes nothing", async () => {
   }
   assert.equal(await state(t.groupId), "off");
   assert.deepEqual(await rows(t.accountId), []);
+});
+
+test("a closed group is read-only until reopened, and keeps its records", async () => {
+  const t = await setup();
+  await splitRepository.saveExpense(t.input(10000));
+  await splitRepository.startSync(t.groupId, t.choice);
+  const expenseId = await t.expenseId();
+  const [record] = await live(t.accountId);
+
+  await splitRepository.setClosed(t.groupId, true);
+  const closed = (await splitRepository.findById(t.groupId))!;
+  assert.ok(closed.closedAt);
+  assert.equal(closed.sync.state, "on");
+  assert.equal((await findTransactionLink(record.id))!.closed, true);
+  const refused = rule(/closed/i);
+  await assert.rejects(splitRepository.saveExpense(t.input(6000)), refused);
+  await assert.rejects(splitRepository.saveExpense({ ...t.input(6000), id: expenseId }), refused);
+  await assert.rejects(splitRepository.deleteExpense(expenseId), refused);
+  await assert.rejects(splitRepository.addSettlement({ groupId: t.groupId, fromMemberId: t.asha.id, toMemberId: t.me.id, amount: 5000, date: "2026-12-02" }), refused);
+  await assert.rejects(splitRepository.startSync(t.groupId, t.choice), refused);
+  await assert.rejects(splitRepository.stopSync(t.groupId), refused);
+  await assert.rejects(splitRepository.removeSync(t.groupId), refused);
+  assert.deepEqual((await live(t.accountId)).map((r) => r.amount), [4000]);
+
+  await splitRepository.setClosed(t.groupId, false);
+  assert.equal((await splitRepository.findById(t.groupId))!.closedAt, null);
+  await splitRepository.saveExpense({ ...t.input(6000), id: expenseId });
+  assert.deepEqual((await live(t.accountId)).map((r) => r.amount), [2400]);
+});
+
+test("a backup carries Split Orb to a phone with another key, sync and closing included", async () => {
+  const t = await setup();
+  await splitRepository.startSync(t.groupId, t.choice);
+  await splitRepository.saveExpense({ ...t.input(10000), link: t.choice });
+  await splitRepository.addSettlement({ groupId: t.groupId, fromMemberId: t.asha.id, toMemberId: t.me.id, amount: 5000, date: "2026-12-02", link: t.choice });
+  const stopped = await setup("INR");
+  await splitRepository.startSync(stopped.groupId, stopped.choice);
+  await splitRepository.stopSync(stopped.groupId);
+  const closed = await setup("EUR");
+  await splitRepository.saveExpense(closed.input(900));
+  await splitRepository.setClosed(closed.groupId, true);
+
+  const db = (await getDatabase()) as never as TestDatabase;
+  await encrypt("make sure the device key exists");
+  const key = hexToKey((await SecureStore.getItemAsync("budgetize_encryption_key"))!)!;
+  const decoded = decodeTables(await readTables(db), { kind: "encrypted", key });
+  const { bytes } = await encodeBackup(
+    { ...decoded, settings: { appSettings: null, notificationPreferences: null }, appVersion: "test", platform: "test", createdAt: "2026-12-04" },
+    sha256,
+  );
+  const loaded = await decodeBackup(bytes, sha256);
+  const before = await splitRepository.findAll();
+  const links = await findGroupLinks(t.groupId);
+
+  // Restore over this database, as a new phone would, and read it all back.
+  const rows = encryptTables(loaded.tables, key, getRandomBytes);
+  await db.transaction(() => replaceAllData(db, rows, loaded.tables, decrypt));
+  assert.deepEqual(await splitRepository.findAll(), before);
+  assert.deepEqual(await findGroupLinks(t.groupId), links);
+
+  // Another key, to prove every protected column is re-encrypted.
+  const other = hexToKey("ab".repeat(32))!;
+  const moved = encryptTables(loaded.tables, other, getRandomBytes);
+  assert.deepEqual(decodeTables(moved, { kind: "encrypted", key: other }).tables, loaded.tables);
+  assert.equal(JSON.stringify(moved.split_groups).includes("Trip"), false);
+
+  // The restored group still works.
+  await splitRepository.saveExpense({ ...t.input(20000), id: await t.expenseId(), link: t.choice });
+  assert.deepEqual((await live(t.accountId)).map((r) => r.amount), [8000]);
+  await assert.rejects(splitRepository.saveExpense(closed.input(100)), rule(/closed/));
 });

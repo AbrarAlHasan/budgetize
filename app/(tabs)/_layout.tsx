@@ -1,6 +1,7 @@
 import { Tabs } from "expo-router";
 
 import { HapticTab } from "@/components/haptic-tab";
+import { OrbIcon, SPLIT_ORB } from "@/components/split/orb-icon";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { Colors } from "@/constants/theme";
 import { useColorScheme } from "@/hooks/use-color-scheme";
@@ -70,10 +71,10 @@ export default function TabLayout() {
       <Tabs.Screen
         name="groups"
         options={{
-          title: "Groups",
+          title: SPLIT_ORB.name,
           href: settings.groupsEnabled ? undefined : null,
           tabBarIcon: ({ color }) => (
-            <IconSymbol size={28} name="person.2.fill" color={color} />
+            <OrbIcon size={28} color={color} />
           ),
         }}
       />

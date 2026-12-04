@@ -5,7 +5,7 @@ import { Text, View } from "react-native";
 
 import { Field } from "@/components/split/fields";
 import { FormScreen } from "@/components/split/form-screen";
-import { Loading, Message, PrimaryButton, SectionLabel } from "@/components/split/parts";
+import { ClosedNotice, Loading, Message, PrimaryButton, SectionLabel } from "@/components/split/parts";
 import { BottomSheetSelect } from "@/components/ui/bottom-sheet-select";
 import type { SplitGroup, SplitLink, SplitSyncResult } from "@/db/schema/types";
 import { useAccounts } from "@/hooks/queries/use-accounts";
@@ -102,5 +102,6 @@ export default function SyncScreen() {
   if (!group || !links.data) {
     return <Message title="This group is no longer here" action={<PrimaryButton label="Go back" onPress={() => router.back()} />} />;
   }
+  if (group.closedAt) return <ClosedNotice />;
   return <SyncForm group={group} links={links.data} />;
 }

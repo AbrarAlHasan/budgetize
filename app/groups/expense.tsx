@@ -9,7 +9,7 @@ import { DatePicker } from "@/components/date-picker";
 import { BudgetSection, formatBase, useBudgetLink } from "@/components/split/budget-link";
 import { AmountField, DeleteLink, Field } from "@/components/split/fields";
 import { FormScreen } from "@/components/split/form-screen";
-import { Avatar, Loading, MemberChips, Message, PrimaryButton, SectionLabel, Segmented, memberName, useSplitTheme } from "@/components/split/parts";
+import { ClosedNotice, Avatar, Loading, MemberChips, Message, PrimaryButton, SectionLabel, Segmented, memberName, useSplitTheme } from "@/components/split/parts";
 import type { SplitExpense, SplitGroup, SplitLink } from "@/db/schema/types";
 import { useDeleteSplitExpense, useGroupLinks, useSaveSplitExpense, useSplitGroup } from "@/hooks/queries/use-split-groups";
 import { useMarkInteractive } from "@/hooks/use-mark-interactive";
@@ -30,6 +30,7 @@ export default function GroupExpenseScreen() {
   if (!group || (expenseId && !expense)) {
     return <Message title="This entry is no longer here" action={<PrimaryButton label="Go back" onPress={() => router.back()} />} />;
   }
+  if (group.closedAt) return <ClosedNotice />;
   if (!links.data) {
     return <Message title="Could not open this entry" action={<PrimaryButton label="Go back" onPress={() => router.back()} />} />;
   }
