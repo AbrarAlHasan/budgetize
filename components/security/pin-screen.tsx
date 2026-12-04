@@ -1,4 +1,3 @@
-import { useCustomAlert } from "@/hooks/use-custom-alert";
 import { useSecurityStore } from "@/store/security-store";
 import { logError } from "@/utils/logger";
 import { Ionicons } from "@expo/vector-icons";
@@ -21,6 +20,8 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PinNumpad } from "./pin-numpad";
+import { ModalToastHost } from "@/components/ui/toast";
+import { toast } from "@/store/toast-store";
 
 type PinScreenMode = "setup" | "verify";
 
@@ -44,7 +45,6 @@ export function PinScreen({
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === "dark";
   const { setPin: savePin, verifyPin } = useSecurityStore();
-  const { alert } = useCustomAlert();
 
   // Setup mode state
   const [step, setStep] = useState<SetupStep>("enter");
@@ -203,7 +203,7 @@ export function PinScreen({
       onComplete();
     } catch (error) {
       logError("Error saving PIN:", error);
-      alert("Error", "Failed to save PIN. Please try again.");
+      toast.error("Failed to save PIN. Please try again.");
     }
   };
 
@@ -397,6 +397,7 @@ export function PinScreen({
           </View>
         </View>
       </View>
+      <ModalToastHost />
     </Modal>
   );
 }

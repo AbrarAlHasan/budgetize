@@ -10,9 +10,10 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Alert, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import BottomSheet from "./bottom-sheet";
 import { Button } from "./ui/button";
+import { toast } from "@/store/toast-store";
 
 export interface EditCategoryBottomSheetRef {
   present: () => void;
@@ -60,18 +61,18 @@ export const EditCategoryBottomSheet = forwardRef<
 
   const handleUpdate = async () => {
     if (!categoryId) {
-      Alert.alert("Error", "Category ID is missing");
+      toast.error("Category ID is missing");
       return;
     }
 
     if (!categoryName.trim()) {
-      Alert.alert("Error", "Category name is required");
+      toast.error("Category name is required");
       return;
     }
 
     // Check if category name is unchanged
     if (categoryName.trim() === initialName?.trim()) {
-      Alert.alert("Info", "No changes made to category name");
+      toast.info("No changes made to category name");
       return;
     }
 
@@ -83,20 +84,20 @@ export const EditCategoryBottomSheet = forwardRef<
           category.name.toLowerCase() === categoryName.trim().toLowerCase()
       )
     ) {
-      Alert.alert("Error", "Category with this name already exists");
+      toast.error("Category with this name already exists");
       return;
     }
 
     try {
       await updateCategory.mutateAsync({ id: categoryId, name: categoryName.trim() });
-      Alert.alert("Success", "Category updated successfully");
+      toast.success("Category updated");
       setCategoryName("");
       if (onCategoryUpdated) {
         onCategoryUpdated(categoryId);
       }
       handleClose();
     } catch (error) {
-      Alert.alert("Error", "Failed to update category");
+      toast.error("Failed to update category");
     }
   };
 

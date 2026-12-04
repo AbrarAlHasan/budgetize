@@ -17,7 +17,6 @@ import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -27,6 +26,8 @@ import {
   View
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { confirm } from "@/store/confirm-store";
+import { toast } from "@/store/toast-store";
 
 export default function AddExchangeScreen() {
   useMarkInteractive();
@@ -72,18 +73,18 @@ export default function AddExchangeScreen() {
 
   const handleSave = async () => {
     if (!personName.trim()) {
-      Alert.alert("Error", "Person name is required");
+      toast.error("Person name is required");
       return;
     }
 
     if (!amount.trim()) {
-      Alert.alert("Error", "Amount is required");
+      toast.error("Amount is required");
       return;
     }
 
     const amountValue = parseFloat(amount);
     if (isNaN(amountValue) || amountValue <= 0) {
-      Alert.alert("Error", "Please enter a valid amount");
+      toast.error("Please enter a valid amount");
       return;
     }
 
@@ -112,7 +113,7 @@ export default function AddExchangeScreen() {
           await exchangeReminderService.cancelRemindersForExchange(exchangeId);
         }
         
-        Alert.alert("Success", "Exchange updated successfully");
+        toast.success("Exchange updated");
       } else {
         const newExchange = await createExchange.mutateAsync({
           person_name: personName.trim(),
@@ -131,12 +132,11 @@ export default function AddExchangeScreen() {
           );
         }
         
-        Alert.alert("Success", "Exchange created successfully");
+        toast.success("Exchange created");
       }
       router.back();
     } catch (error) {
-      Alert.alert(
-        "Error",
+      toast.error(
         isEditMode ? "Failed to update exchange" : "Failed to create exchange"
       );
     }
@@ -145,28 +145,23 @@ export default function AddExchangeScreen() {
   const handleDelete = () => {
     if (!isEditMode || !exchangeId) return;
 
-    Alert.alert(
-      "Delete Exchange",
-      "Are you sure you want to delete this exchange?",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-              onPress: async () => {
-            try {
-              // Cancel reminders before deleting
-              await exchangeReminderService.cancelRemindersForExchange(exchangeId);
-              await deleteExchange.mutateAsync(exchangeId);
-              Alert.alert("Success", "Exchange deleted successfully");
-              router.back();
-            } catch (error) {
-              Alert.alert("Error", "Failed to delete exchange");
-            }
-          },
-        },
-      ]
-    );
+    confirm({
+      title: "Delete Exchange",
+      message: "Are you sure you want to delete this exchange?",
+      confirmLabel: "Delete",
+      destructive: true,
+      onConfirm: async () => {
+        try {
+          // Cancel reminders before deleting
+          await exchangeReminderService.cancelRemindersForExchange(exchangeId);
+          await deleteExchange.mutateAsync(exchangeId);
+          toast.success("Exchange deleted");
+          router.back();
+        } catch (error) {
+          toast.error("Failed to delete exchange");
+        }
+      },
+    });
   };
 
   const handleAmountChange = (text: string) => {

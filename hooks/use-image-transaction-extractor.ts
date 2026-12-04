@@ -6,7 +6,7 @@ import { File, Paths } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
 import { extractTextFromImage, isSupported } from "expo-text-extractor";
 import { useCallback, useState } from "react";
-import { Alert } from "react-native";
+import { toast } from "@/store/toast-store";
 
 interface ExtractionResult {
   data: ParsedTransaction;
@@ -60,7 +60,7 @@ export function useImageTransactionExtractor(): UseImageTransactionExtractorRetu
       if (ocrLines.length === 0) {
         const msg = "No text found in the image. Try a clearer screenshot.";
         setError(msg);
-        Alert.alert("No Text Found", msg);
+        toast.error("No Text Found", msg);
         return null;
       }
 
@@ -71,7 +71,7 @@ export function useImageTransactionExtractor(): UseImageTransactionExtractorRetu
         const msg =
           "Could not recognize the payment format. Try a different screenshot.";
         setError(msg);
-        Alert.alert("Unrecognized Format", msg);
+        toast.error("Unrecognized Format", msg);
         return null;
       }
 
@@ -92,7 +92,7 @@ export function useImageTransactionExtractor(): UseImageTransactionExtractorRetu
   const pickAndExtract =
     useCallback(async (): Promise<ExtractionResult | null> => {
       if (!isSupported) {
-        Alert.alert(
+        toast.error(
           "Not Supported",
           "Text extraction is not supported on this device.",
         );
@@ -107,7 +107,7 @@ export function useImageTransactionExtractor(): UseImageTransactionExtractorRetu
         const { status } =
           await ImagePicker.requestMediaLibraryPermissionsAsync();
         if (status !== "granted") {
-          Alert.alert(
+          toast.error(
             "Permission Required",
             "Please grant photo library access to extract text from images.",
           );
@@ -134,7 +134,7 @@ export function useImageTransactionExtractor(): UseImageTransactionExtractorRetu
             : "Failed to extract text from image";
         logError("[ImageExtractor] pickAndExtract error:", err);
         setError(message);
-        Alert.alert("Extraction Failed", message);
+        toast.error("Extraction Failed", message);
         return null;
       } finally {
         setIsExtracting(false);
@@ -146,7 +146,7 @@ export function useImageTransactionExtractor(): UseImageTransactionExtractorRetu
   const pasteAndExtract =
     useCallback(async (): Promise<ExtractionResult | null> => {
       if (!isSupported) {
-        Alert.alert(
+        toast.error(
           "Not Supported",
           "Text extraction is not supported on this device.",
         );
@@ -160,7 +160,7 @@ export function useImageTransactionExtractor(): UseImageTransactionExtractorRetu
         // Check clipboard for an image
         const hasImage = await Clipboard.hasImageAsync();
         if (!hasImage) {
-          Alert.alert(
+          toast.error(
             "No Image in Clipboard",
             "Copy a payment screenshot first, then tap Paste.",
           );
@@ -170,7 +170,7 @@ export function useImageTransactionExtractor(): UseImageTransactionExtractorRetu
         // Get the image from clipboard as base64
         const clipboardImage = await Clipboard.getImageAsync({ format: "png" });
         if (!clipboardImage || !clipboardImage.data) {
-          Alert.alert(
+          toast.error(
             "Could Not Read Image",
             "Failed to read the image from the clipboard. Try copying it again.",
           );
@@ -209,7 +209,7 @@ export function useImageTransactionExtractor(): UseImageTransactionExtractorRetu
             : "Failed to extract text from clipboard image";
         logError("[ImageExtractor] pasteAndExtract error:", err);
         setError(message);
-        Alert.alert("Extraction Failed", message);
+        toast.error("Extraction Failed", message);
         return null;
       } finally {
         setIsExtracting(false);
@@ -221,7 +221,7 @@ export function useImageTransactionExtractor(): UseImageTransactionExtractorRetu
   const extractFromUri = useCallback(
     async (imageUri: string): Promise<ExtractionResult | null> => {
       if (!isSupported) {
-        Alert.alert(
+        toast.error(
           "Not Supported",
           "Text extraction is not supported on this device.",
         );
@@ -272,7 +272,7 @@ export function useImageTransactionExtractor(): UseImageTransactionExtractorRetu
             : "Failed to extract text from the shared image";
         logError("[ImageExtractor] extractFromUri error:", err);
         setError(message);
-        Alert.alert("Extraction Failed", message);
+        toast.error("Extraction Failed", message);
         return null;
       } finally {
         // Clean up the temp copy (fire and forget)

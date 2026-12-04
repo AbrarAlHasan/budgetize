@@ -1,6 +1,7 @@
 import { DriveMigrationBanner } from "@/components/cloud-backup/drive-migration-banner";
 import { ActiveFilterChips } from "@/components/filters/active-filter-chips";
 import { SpendingVelocity } from "@/components/reports/spending-velocity";
+import { isAllTime } from "@/utils/date-range";
 import {
   RecentTransactionsSkeleton,
   SummaryCardsSkeleton,
@@ -51,6 +52,8 @@ export default function DashboardScreen() {
   React.useEffect(() => {
     loadSettings();
   }, []);
+
+  const allTime = isAllTime(filters.startDate, filters.endDate);
 
   // Ensure dates are never null - set to current month if null
   React.useEffect(() => {
@@ -325,7 +328,9 @@ export default function DashboardScreen() {
                 Dashboard
               </Text>
               <Text className="text-sm text-gray-500 dark:text-gray-400">
-                {format(new Date(), "MMMM yyyy")}
+                {allTime
+                  ? "All time"
+                  : format(new Date(), "MMMM yyyy")}
               </Text>
             </View>
             <TouchableOpacity
@@ -385,9 +390,7 @@ export default function DashboardScreen() {
                         maximumFractionDigits: 2,
                       }) || "0.00"}
                     </Text>
-                    <Text className="text-xs text-gray-500 mt-1">
-                      This month
-                    </Text>
+                    <Text className="text-xs text-gray-500 mt-1">{allTime ? "All time" : "This month"}</Text>
                   </View>
                 )}
 
@@ -409,7 +412,7 @@ export default function DashboardScreen() {
                       maximumFractionDigits: 2,
                     }) || "0.00"}
                   </Text>
-                  <Text className="text-xs text-gray-500 mt-1">This month</Text>
+                  <Text className="text-xs text-gray-500 mt-1">{allTime ? "All time" : "This month"}</Text>
                 </View>
               </View>
 
@@ -535,7 +538,7 @@ export default function DashboardScreen() {
               <View className="bg-white dark:bg-gray-900 rounded-2xl p-8 items-center">
                 <Ionicons name="receipt-outline" size={48} color="#9CA3AF" />
                 <Text className="text-gray-500 dark:text-gray-400 text-center mt-4">
-                  No transactions this month
+                  {allTime ? "No transactions yet" : "No transactions this month"}
                 </Text>
               </View>
             )}

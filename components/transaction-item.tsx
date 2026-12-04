@@ -1,6 +1,5 @@
 import { TransactionActionsBottomSheet, TransactionActionsBottomSheetRef } from '@/components/transaction-actions-bottom-sheet';
 import { useDeleteTransaction } from '@/hooks/queries/use-transactions';
-import { useCustomAlert } from '@/hooks/use-custom-alert';
 import { transactionTagRepository } from '@/repositories/transaction-tag.repository';
 import { transactionRepository } from '@/repositories/transaction.repository';
 import { cn } from '@/utils/cn';
@@ -9,6 +8,8 @@ import { format } from 'date-fns';
 import { router } from 'expo-router';
 import { useRef } from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
+import { confirm } from '@/store/confirm-store';
+import { toast } from '@/store/toast-store';
 
 interface TransactionItemProps {
   id: number;
@@ -63,7 +64,6 @@ export function TransactionItem({
   
   const actionsBottomSheetRef = useRef<TransactionActionsBottomSheetRef>(null);
   const deleteTransaction = useDeleteTransaction();
-  const { alert } = useCustomAlert();
 
   const handleLongPress = () => {
     actionsBottomSheetRef.current?.present();
@@ -77,27 +77,19 @@ export function TransactionItem({
   const handleDelete = () => {
     actionsBottomSheetRef.current?.dismiss();
     
-    alert(
-      'Delete Transaction',
-      'Are you sure you want to delete this transaction?',
-      [
-        {
-          text: 'Cancel',
-          style: 'cancel',
-        },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await deleteTransaction.mutateAsync(id);
-            } catch (error) {
-              alert('Error', 'Failed to delete transaction');
-            }
-          },
-        },
-      ]
-    );
+    confirm({
+      title: 'Delete Transaction',
+      message: 'Are you sure you want to delete this transaction?',
+      confirmLabel: 'Delete',
+      destructive: true,
+      onConfirm: async () => {
+        try {
+          await deleteTransaction.mutateAsync(id);
+        } catch (error) {
+          toast.error('Failed to delete transaction');
+        }
+      },
+    });
   };
 
   const handleDuplicate = async () => {
@@ -107,7 +99,7 @@ export function TransactionItem({
       // Fetch transaction data
       const transaction = await transactionRepository.findById(id);
       if (!transaction) {
-        alert('Error', 'Transaction not found');
+        toast.error('Transaction not found');
         return;
       }
 
@@ -135,7 +127,7 @@ export function TransactionItem({
         },
       });
     } catch (error) {
-      alert('Error', 'Failed to duplicate transaction');
+      toast.error('Failed to duplicate transaction');
     }
   };
 

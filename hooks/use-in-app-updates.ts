@@ -1,8 +1,9 @@
-import { Alert } from "@/components/ui/alert";
 import { logError, logInfo } from "@/utils/logger";
 import * as ExpoInAppUpdates from "expo-in-app-updates";
 import { useCallback, useEffect, useRef } from "react";
 import { Platform } from "react-native";
+import { confirm } from "@/store/confirm-store";
+import { toast } from "@/store/toast-store";
 
 interface UpdateCheckResult {
   updateAvailable: boolean;
@@ -29,7 +30,7 @@ function getDiffInDays(date: Date): number {
  * @param options.autoCheck - Whether to automatically check for updates on mount (default: true)
  * @param options.daysBeforePrompt - Number of days to wait before prompting user (default: 2)
  * @param options.immediateUpdate - Use immediate update flow on Android (default: false)
- * @param options.onUpdateAvailable - Callback when update is available (replaces Alert)
+ * @param options.onUpdateAvailable - Callback when update is available (replaces the dialog)
  */
 export function useInAppUpdates(options?: {
   autoCheck?: boolean;
@@ -120,7 +121,7 @@ export function useInAppUpdates(options?: {
       // Skip in development or on web
       if (__DEV__ || Platform.OS === "web") {
         if (showNoUpdateMessage) {
-          Alert.alert(
+          toast.info(
             "Not Available",
             "Update checks are not available in development mode or on web."
           );
@@ -132,7 +133,7 @@ export function useInAppUpdates(options?: {
         const result = await checkForUpdate();
         if (!result || !result.updateAvailable) {
           if (showNoUpdateMessage) {
-            Alert.alert(
+            toast.success(
               "Up to Date",
               "You are using the latest version of the app."
             );
@@ -161,39 +162,36 @@ export function useInAppUpdates(options?: {
           }
         }
 
-        // If callback is provided, use it instead of Alert
+        // If callback is provided, use it instead of the dialog
         if (onUpdateAvailable) {
           onUpdateAvailable(result);
           return;
         }
 
-        // Fallback to Alert if no callback provided
-        Alert.alert(
-          "Update Available",
-          "A new version of the app is available with improvements and bug fixes. Would you like to update now?",
-          [
-            {
-              text: "Update",
-              onPress: async () => {
-                try {
-                  // Use flexible update flow (non-blocking) for Android
-                  await startUpdate(false);
-                } catch (updateErr) {
-                  logError("Failed to start update:", updateErr);
-                  Alert.alert(
-                    "Update Failed",
-                    "Could not start the update. Please try updating from the App Store or Play Store."
-                  );
-                }
-              },
-            },
-            { text: "Later", style: "cancel" },
-          ]
-        );
+        // Fallback to a dialog if no callback provided
+        confirm({
+          title: "Update Available",
+          message:
+            "A new version of the app is available with improvements and bug fixes. Would you like to update now?",
+          confirmLabel: "Update",
+          cancelLabel: "Later",
+          onConfirm: async () => {
+            try {
+              // Use flexible update flow (non-blocking) for Android
+              await startUpdate(false);
+            } catch (updateErr) {
+              logError("Failed to start update:", updateErr);
+              toast.error(
+                "Update Failed",
+                "Could not start the update. Please try updating from the App Store or Play Store."
+              );
+            }
+          },
+        });
       } catch (error) {
         logError("Update check failed:", error);
         if (showNoUpdateMessage) {
-          Alert.alert(
+          toast.error(
             "Update Check Failed",
             "Could not check for updates. Please try again later."
           );

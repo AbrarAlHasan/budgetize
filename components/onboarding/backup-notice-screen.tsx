@@ -9,15 +9,13 @@ import { useOnboardingTheme } from "@/components/onboarding/theme";
 type IconName = React.ComponentProps<typeof Ionicons>["name"];
 
 /**
- * Shown once, after an update or on a new install. Both the old and the new
+ * Shown once, to people who updated. Both the old and the new
  * backup involve signing in with Google, so it spells out where each one is saved.
  */
 export function BackupNoticeScreen({
-  isExistingUser,
   onSetUpDrive,
   onClose,
 }: {
-  isExistingUser: boolean;
   onSetUpDrive: () => void;
   onClose: () => void;
 }) {
@@ -26,23 +24,19 @@ export function BackupNoticeScreen({
   return (
     <OnboardingPage
       footer={
-        isExistingUser ? (
-          <>
-            <OnboardingButton
-              label="Set up Google Drive backup"
-              onPress={onSetUpDrive}
-              testID="backup-notice-set-up"
-            />
-            <OnboardingButton
-              label="Do it later"
-              variant="secondary"
-              onPress={onClose}
-              testID="backup-notice-later"
-            />
-          </>
-        ) : (
-          <OnboardingButton label="Continue" onPress={onClose} testID="backup-notice-continue" />
-        )
+        <>
+          <OnboardingButton
+            label="Set up Google Drive backup"
+            onPress={onSetUpDrive}
+            testID="backup-notice-set-up"
+          />
+          <OnboardingButton
+            label="Do it later"
+            variant="secondary"
+            onPress={onClose}
+            testID="backup-notice-later"
+          />
+        </>
       }
     >
       <StatusBar style={theme.isDark ? "light" : "dark"} />
@@ -82,9 +76,7 @@ export function BackupNoticeScreen({
         tone="new"
         detail="Saved in a private app folder in your own Google Drive. It is not uploaded to our database."
         points={[
-          isExistingUser
-            ? "Nothing new is backed up until you connect it"
-            : "Connect it from Settings",
+          "Nothing new is backed up until you connect it",
           "Back up any time, or turn on daily backup",
         ]}
       />

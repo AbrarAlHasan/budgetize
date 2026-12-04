@@ -4,13 +4,13 @@ import { useAccountOverview } from "@/hooks/queries/use-account-summary";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Dimensions,
   StyleSheet,
   Text,
   TouchableOpacity,
-  View
+  View,
 } from "react-native";
 import {
   Gesture,
@@ -18,20 +18,34 @@ import {
   GestureHandlerRootView,
 } from "react-native-gesture-handler";
 import Animated, {
-  Easing,
-  runOnJS,
+  Extrapolation,
+  interpolate,
+  SharedValue,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
-  withTiming
 } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
+const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const CARD_WIDTH = SCREEN_WIDTH - 40;
 const CARD_HEIGHT = 220;
-const SWIPE_THRESHOLD = 100;
 const CARD_OFFSET = 20; // Vertical offset between stacked cards
 const MAX_VISIBLE_CARDS = 3;
+const DEPTH_SCALE = 0.05; // How much smaller each card behind is
+const DEPTH_SHADE = 0.12; // How much darker each card behind is
+// The leaving card has to clear the whole deck before it can drop behind it
+const LIFT = CARD_HEIGHT + 8;
+// Drag distance for a full cycle, chosen so the card stays under the finger
+const DRAG_DISTANCE = LIFT * Math.PI;
+const MAX_DRAG_PROGRESS = 0.45; // Stop short of the point where the card goes behind
+const COMMIT_PROGRESS = 0.14;
+const COMMIT_VELOCITY = 600;
+
+const wrap = (value: number, length: number) => {
+  "worklet";
+  return ((value % length) + length) % length;
+};
 
 interface CreditCardStackProps {
   accounts: DecryptedAccount[];
@@ -39,7 +53,10 @@ interface CreditCardStackProps {
 }
 
 // Colorful gradient colors for different account types
-const getCardGradient = (type: DecryptedAccount["type"], index: number): [string, string] => {
+const getCardGradient = (
+  type: DecryptedAccount["type"],
+  index: number,
+): [string, string] => {
   const gradients = {
     debit: [
       ["#667eea", "#764ba2"] as [string, string], // Purple gradient
@@ -71,330 +88,208 @@ export function CreditCardStack({
   accounts,
   onCurrentAccountChange,
 }: CreditCardStackProps) {
+  const count = accounts?.length ?? 0;
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [isCardAnimatingBehind, setIsCardAnimatingBehind] = useState(false);
+  const currentIdRef = useRef<number | undefined>(undefined);
 
-  const translateY = useSharedValue(0);
-  const opacity = useSharedValue(1);
-  const scale = useSharedValue(1);
-  const startY = useSharedValue(0);
-  const currentIndexShared = useSharedValue(0);
-  const accountsLengthShared = useSharedValue(0);
-  const canSwipeShared = useSharedValue(false);
-  const isAnimatingBehind = useSharedValue(false); // Track if card is animating behind
+  // How many cards have been cycled through. It only moves forward and is never
+  // reset after a swipe, so every card's place follows from this one value
+  const position = useSharedValue(0);
+  const startPosition = useSharedValue(0);
+  const isSettling = useSharedValue(false);
+  const isDragging = useSharedValue(false);
 
-  // Update shared values when accounts or currentIndex changes
+  // Keep the same account in front when the list is refetched or edited
   useEffect(() => {
-    currentIndexShared.value = currentIndex;
-    if (accounts && accounts.length > 0) {
-      accountsLengthShared.value = accounts.length;
-      canSwipeShared.value = accounts.length > 1;
-      // Notify parent of current account change
-      if (onCurrentAccountChange) {
-        onCurrentAccountChange(accounts[currentIndex].id);
-      }
+    if (!accounts?.length) return;
+    const found = accounts.findIndex((a) => a.id === currentIdRef.current);
+    const index = Math.max(found, 0);
+    if (wrap(Math.round(position.get()), accounts.length) !== index) {
+      position.set(index);
+      isSettling.set(false);
     }
-    // Reset animation values when index changes
-    translateY.value = 0;
-    opacity.value = 1;
-    scale.value = 1;
-  }, [
-    currentIndex,
-    accounts,
-    currentIndexShared,
-    accountsLengthShared,
-    canSwipeShared,
-    translateY,
-    opacity,
-    scale,
-    onCurrentAccountChange,
-  ]);
+    setCurrentIndex(index);
+  }, [accounts, position, isSettling]);
 
-  // Helper function to move to next card (must be before early return)
-  const moveToNextCard = useCallback((nextIndex: number) => {
-    // Wait for animation to complete (200ms up + 300ms down = 500ms total)
-    setTimeout(() => {
-      setCurrentIndex(nextIndex);
-      setIsCardAnimatingBehind(false); // Reset animation state
-    }, 500);
-  }, []);
+  const currentId = accounts?.[currentIndex]?.id;
 
-  // Animated style for top card (must be before early return as it's a hook)
-  const animatedStyle = useAnimatedStyle(() => {
-    return {
-      transform: [
-        { translateY: translateY.value },
-        { scale: scale.value }, // Uniform scale (no squash, just scale down as it goes behind)
-      ],
-      opacity: opacity.value,
-    };
-  });
+  useEffect(() => {
+    if (currentId === undefined) return;
+    currentIdRef.current = currentId;
+    onCurrentAccountChange?.(currentId);
+  }, [currentId, onCurrentAccountChange]);
 
-  // Animated styles for stacked cards (behind the top card) - create fixed number at top level
-  const stackedCardStyle1 = useAnimatedStyle(() => {
-    const stackIndex = 1;
-    const baseOffset = stackIndex * CARD_OFFSET;
-    const baseScale = 1 - stackIndex * 0.05;
-    const baseOpacity = 1 - stackIndex * 0.3;
-
-    // When top card is going up (negative) or coming down behind (positive), next card moves forward
-    const topCardY = translateY.value;
-    let progress = 0;
-
-    if (topCardY < 0) {
-      // Card is going up - next card starts moving forward
-      progress = Math.min(Math.abs(topCardY) / 200, 1);
-    } else if (topCardY > 0) {
-      // Card is coming down behind - next card is fully forward
-      progress = 1;
-    }
-
-    const additionalOffset = progress * -CARD_OFFSET; // Move up to top position
-    const scaleUp = 1 + progress * 0.05; // Scale up to full size
-    const opacityUp = progress * 0.3; // Fade in to full opacity
-
-    return {
-      transform: [
-        { translateY: baseOffset + additionalOffset },
-        { scale: baseScale * scaleUp },
-      ],
-      opacity: Math.min(baseOpacity + opacityUp, 1),
-    };
-  });
-
-  const stackedCardStyle2 = useAnimatedStyle(() => {
-    const stackIndex = 2;
-    const baseOffset = stackIndex * CARD_OFFSET;
-    const baseScale = 1 - stackIndex * 0.05;
-    const baseOpacity = 1 - stackIndex * 0.3;
-
-    const topCardY = translateY.value;
-    let progress = 0;
-
-    if (topCardY < 0) {
-      progress = Math.min(Math.abs(topCardY) / 200, 1);
-    } else if (topCardY > 0) {
-      progress = 1;
-    }
-
-    const additionalOffset = progress * -CARD_OFFSET;
-    const scaleUp = 1 + progress * 0.05;
-    const opacityUp = progress * 0.3;
-
-    return {
-      transform: [
-        { translateY: baseOffset + additionalOffset },
-        { scale: baseScale * scaleUp },
-      ],
-      opacity: Math.min(baseOpacity + opacityUp, 1),
-    };
-  });
-
-  // Array of stacked card styles for easy access
-  const stackedCardStyles = [stackedCardStyle1, stackedCardStyle2];
-
-  // Early return after all hooks
-  if (!accounts || accounts.length === 0) {
+  if (!accounts || count === 0) {
     return null;
   }
 
-  // If only one card, don't show swipe functionality
-  const canSwipe = accounts.length > 1;
+  const canSwipe = count > 1;
 
   const panGesture = Gesture.Pan()
     .enabled(canSwipe)
+    // Only claim upward swipes, so taps and downward scrolling still work
+    .activeOffsetY(-10)
+    .failOffsetY(10)
+    .failOffsetX([-20, 20])
     .onStart(() => {
-      startY.value = translateY.value;
+      isDragging.set(!isSettling.get());
+      if (isDragging.get()) {
+        startPosition.set(Math.round(position.get()));
+      }
     })
     .onUpdate((event) => {
-      // Only allow upward swipes
-      if (event.translationY < 0) {
-        translateY.value = startY.value + event.translationY;
-        // Slight scale up as user drags up (preparing to throw)
-        const progress = Math.min(
-          Math.abs(event.translationY) / SWIPE_THRESHOLD,
-          1
-        );
-        scale.value = 1 + progress * 0.05; // Slight scale up
-        opacity.value = 1; // Stay fully visible
-      }
+      if (!isDragging.get()) return;
+      const progress = Math.min(
+        Math.max(-event.translationY / DRAG_DISTANCE, 0),
+        MAX_DRAG_PROGRESS,
+      );
+      position.set(startPosition.get() + progress);
     })
-    .onEnd((event) => {
-      "worklet";
-      const canSwipeValue = canSwipeShared.value;
-      if (!canSwipeValue) {
-        translateY.value = withSpring(0);
-        opacity.value = withTiming(1);
-        scale.value = withSpring(1);
-        return;
+    .onEnd((event, success) => {
+      if (!isDragging.get()) return;
+      isDragging.set(false);
+
+      const progress = position.get() - startPosition.get();
+      const commit =
+        success &&
+        (progress > COMMIT_PROGRESS || event.velocityY < -COMMIT_VELOCITY);
+      const target = startPosition.get() + (commit ? 1 : 0);
+
+      isSettling.set(commit);
+      if (commit) {
+        scheduleOnRN(setCurrentIndex, wrap(target, count));
       }
 
-      const currentIdx = currentIndexShared.value;
-      const accountsLength = accountsLengthShared.value;
-      if (event.translationY < -SWIPE_THRESHOLD) {
-        // Swipe up successful - card goes up, then comes down behind the stack
-        const upDistance = -200; // Move up first
-        const behindDistance = CARD_OFFSET * accountsLength; // Final position behind all cards
-
-        // Stage 1: Move up (keep opacity at 1 - fully visible throughout up motion)
-        opacity.value = 1;
-        translateY.value = withTiming(
-          upDistance,
+      position.set(
+        withSpring(
+          target,
           {
-            duration: 200,
-            easing: Easing.out(Easing.quad),
+            duration: commit ? 550 : 350,
+            dampingRatio: 1,
+            // Carry the speed of the finger into the animation
+            velocity: Math.min(
+              Math.max(-event.velocityY / DRAG_DISTANCE, -3),
+              3,
+            ),
+            // Overshooting a whole number would send the wrong card to the back
+            overshootClamping: true,
           },
           () => {
-            // Stage 2: Come down behind all cards
-            runOnJS(setIsCardAnimatingBehind)(true); // Mark as animating behind (this changes visible accounts)
-            translateY.value = withTiming(behindDistance, {
-              duration: 300,
-              easing: Easing.in(Easing.quad),
-            });
-            // Only slightly reduce opacity when behind (keep it clearly visible)
-            opacity.value = withTiming(0.8, {
-              duration: 300,
-              easing: Easing.in(Easing.quad),
-            });
-          }
-        );
-
-        // Scale: slightly larger when going up, then smaller when behind
-        scale.value = withTiming(
-          1.05,
-          {
-            duration: 200,
-            easing: Easing.out(Easing.quad),
+            isSettling.set(false);
           },
-          () => {
-            scale.value = withTiming(0.85, {
-              duration: 300,
-              easing: Easing.in(Easing.quad),
-            });
-          }
-        );
-
-        // Calculate next index (circular: wrap around to 0 when reaching the end)
-        const nextIndex = (currentIdx + 1) % accountsLength;
-        // Move to next card after animation completes
-        runOnJS(moveToNextCard)(nextIndex);
-      } else {
-        // Spring back
-        translateY.value = withSpring(0, {
-          damping: 15,
-          stiffness: 150,
-        });
-        opacity.value = 1; // Keep at 1
-        scale.value = withSpring(1, {
-          damping: 15,
-          stiffness: 150,
-        });
-      }
+        ),
+      );
     });
-
-  // Get visible accounts with circular wrapping
-  // If card is animating behind, show next card as top and swiped card at last position
-  const getVisibleAccounts = () => {
-    const visible: typeof accounts = [];
-
-    if (isCardAnimatingBehind) {
-      // Card is animating behind - show next card as top, swiped card at end
-      const nextIndex = (currentIndex + 1) % accounts.length;
-
-      // Add cards starting from nextIndex (the new top card)
-      for (
-        let i = 0;
-        i < Math.min(MAX_VISIBLE_CARDS - 1, accounts.length - 1);
-        i++
-      ) {
-        const index = (nextIndex + i) % accounts.length;
-        visible.push(accounts[index]);
-      }
-
-      // Add the swiped card at the end (last position, behind all)
-      visible.push(accounts[currentIndex]);
-    } else {
-      // Normal state - show cards starting from currentIndex
-      for (let i = 0; i < Math.min(MAX_VISIBLE_CARDS, accounts.length); i++) {
-        const index = (currentIndex + i) % accounts.length;
-        visible.push(accounts[index]);
-      }
-    }
-
-    return visible;
-  };
-
-  const visibleAccounts = getVisibleAccounts();
 
   return (
     <GestureHandlerRootView style={styles.container}>
-      <View style={styles.stackContainer}>
-        {visibleAccounts.map((account, stackIndex) => {
-          // Check if this is the current card (the one being swiped)
-          const isCurrentCard = account.id === accounts[currentIndex].id;
-          // Check if this is the swiped card that's animating behind
-          const isSwipedCard = isCurrentCard && isCardAnimatingBehind;
-          // Top card is the first visible card that's NOT the swiped card
-          const isTopCard = !isSwipedCard && stackIndex === 0;
+      <GestureDetector gesture={panGesture}>
+        <View style={styles.stackContainer}>
+          {accounts.map((account, index) => {
+            const depth = wrap(index - currentIndex, count);
+            // Mount the visible cards, the next one in line and the one leaving
+            if (depth > MAX_VISIBLE_CARDS && depth !== count - 1) return null;
 
-          // Calculate the actual index in the accounts array (with circular wrapping)
-          let actualIndex: number;
-          if (isCurrentCard) {
-            actualIndex = currentIndex; // Current card keeps its original index
-          } else if (isCardAnimatingBehind) {
-            // When animating, other cards are the next ones
-            const nextIndex = (currentIndex + 1) % accounts.length;
-            actualIndex = (nextIndex + stackIndex) % accounts.length;
-          } else {
-            actualIndex = (currentIndex + stackIndex) % accounts.length;
-          }
-          const gradient = getCardGradient(account.type, actualIndex);
-
-          return (
-            <Animated.View
-              key={`${account.id}-${actualIndex}-${currentIndex}`}
-              style={[
-                styles.cardWrapper,
-                isCurrentCard
-                  ? animatedStyle // Current card (being swiped) uses animated style
-                  : isTopCard
-                  ? {} // New top card has no animation
-                  : stackedCardStyles[stackIndex - 1] || {}, // Other stacked cards
-                {
-                  zIndex: isSwipedCard
-                    ? 1 // Swiped card should be behind all (lowest z-index) when coming down
-                    : isCurrentCard && !isSwipedCard
-                    ? 1000 // Current card (being swiped up) should be on top
-                    : isTopCard
-                    ? 1000
-                    : MAX_VISIBLE_CARDS - stackIndex,
-                },
-              ]}
-            >
-              {isCurrentCard && !isSwipedCard ? (
-                <GestureDetector gesture={panGesture}>
-                  <Animated.View style={styles.cardContainer}>
-                    <CreditCard
-                      account={account}
-                      gradient={gradient}
-                      canSwipe={canSwipe}
-                    />
-                  </Animated.View>
-                </GestureDetector>
-              ) : (
-                <View style={styles.cardContainer}>
-                  <CreditCard
-                    account={account}
-                    gradient={gradient}
-                    canSwipe={false}
-                  />
-                </View>
-              )}
-            </Animated.View>
-          );
-        })}
-      </View>
+            return (
+              <StackCard
+                key={account.id}
+                index={index}
+                count={count}
+                position={position}
+                isFront={depth === 0}
+              >
+                <CreditCard
+                  account={account}
+                  gradient={getCardGradient(account.type, index)}
+                  canSwipe={canSwipe}
+                  isFront={depth === 0}
+                />
+              </StackCard>
+            );
+          })}
+        </View>
+      </GestureDetector>
     </GestureHandlerRootView>
+  );
+}
+
+interface StackCardProps {
+  index: number;
+  count: number;
+  position: SharedValue<number>;
+  isFront: boolean;
+  children: React.ReactNode;
+}
+
+function StackCard({
+  index,
+  count,
+  position,
+  isFront,
+  children,
+}: StackCardProps) {
+  const cardStyle = useAnimatedStyle(() => {
+    // 0 is the front of the deck, count - 1 is the very back
+    const depth = wrap(index - position.get(), count);
+    const lastVisible = MAX_VISIBLE_CARDS - 1;
+
+    if (depth > count - 1) {
+      // Leaving the front: arc up over the deck, then drop in at the back
+      const progress = count - depth;
+      const backDepth = Math.min(count - 1, lastVisible);
+      return {
+        zIndex: progress < 0.5 ? 2000 : 0,
+        opacity:
+          count > MAX_VISIBLE_CARDS
+            ? interpolate(progress, [0.75, 1], [1, 0], Extrapolation.CLAMP)
+            : 1,
+        transform: [
+          {
+            translateY:
+              progress * backDepth * CARD_OFFSET -
+              Math.sin(progress * Math.PI) * LIFT,
+          },
+          { scale: 1 - progress * backDepth * DEPTH_SCALE },
+        ],
+      };
+    }
+
+    const visibleDepth = Math.min(depth, lastVisible);
+    return {
+      zIndex: 1000 - Math.round(depth * 10),
+      opacity: interpolate(
+        depth,
+        [lastVisible, lastVisible + 1],
+        [1, 0],
+        Extrapolation.CLAMP,
+      ),
+      transform: [
+        { translateY: visibleDepth * CARD_OFFSET },
+        { scale: 1 - visibleDepth * DEPTH_SCALE },
+      ],
+    };
+  });
+
+  // Cards behind are shaded rather than made see-through, which showed the
+  // contents of one card through another
+  const shadeStyle = useAnimatedStyle(() => {
+    const depth = wrap(index - position.get(), count);
+    const shadeDepth =
+      depth > count - 1
+        ? (count - depth) * Math.min(count - 1, MAX_VISIBLE_CARDS - 1)
+        : Math.min(depth, MAX_VISIBLE_CARDS - 1);
+    return { opacity: shadeDepth * DEPTH_SHADE };
+  });
+
+  return (
+    <Animated.View
+      style={[styles.cardWrapper, cardStyle]}
+      accessibilityElementsHidden={!isFront}
+      importantForAccessibility={isFront ? "auto" : "no-hide-descendants"}
+    >
+      {children}
+      <Animated.View pointerEvents="none" style={[styles.shade, shadeStyle]} />
+    </Animated.View>
   );
 }
 
@@ -402,9 +297,10 @@ interface CreditCardProps {
   account: DecryptedAccount;
   gradient: [string, string];
   canSwipe: boolean;
+  isFront: boolean;
 }
 
-function CreditCard({ account, gradient, canSwipe }: CreditCardProps) {
+function CreditCard({ account, gradient, canSwipe, isFront }: CreditCardProps) {
   const { data, isError, incomeEnabled, headline, formatAmount } =
     useAccountOverview(account);
   const { data: monthlyData } = useAccountMonthlyData(account.id);
@@ -446,6 +342,7 @@ function CreditCard({ account, gradient, canSwipe }: CreditCardProps) {
   return (
     <TouchableOpacity
       activeOpacity={0.9}
+      disabled={!isFront}
       onPress={() => router.push(`/accounts/${account.id}`)}
       style={styles.cardTouchable}
     >
@@ -461,8 +358,8 @@ function CreditCard({ account, gradient, canSwipe }: CreditCardProps) {
             {account.type === "debit"
               ? "DEBIT CARD"
               : account.type === "credit"
-              ? "CREDIT CARD"
-              : account.type.toUpperCase()}
+                ? "CREDIT CARD"
+                : account.type.toUpperCase()}
           </Text>
           {/* Account Name Badge */}
           <View style={styles.accountNameBadge}>
@@ -504,7 +401,7 @@ function CreditCard({ account, gradient, canSwipe }: CreditCardProps) {
         </View>
 
         {/* Swipe Indicator - Only show if there are multiple cards */}
-        {canSwipe && (
+        {canSwipe && isFront && (
           <View style={styles.swipeIndicator}>
             <Ionicons
               name="chevron-up"
@@ -536,9 +433,10 @@ const styles = StyleSheet.create({
     width: CARD_WIDTH,
     height: CARD_HEIGHT,
   },
-  cardContainer: {
-    width: "100%",
-    height: "100%",
+  shade: {
+    ...StyleSheet.absoluteFill,
+    borderRadius: 20,
+    backgroundColor: "#000000",
   },
   cardTouchable: {
     width: "100%",

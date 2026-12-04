@@ -1,8 +1,7 @@
-import { Alert } from "react-native";
-
 import type { BrokenBackup } from "@/storage/server-migration";
 import { logError } from "@/utils/logger";
 import { openSupportEmail } from "@/utils/support";
+import { toast } from "@/store/toast-store";
 
 /** Starts an email asking the developer to recover old backups that could not be moved. */
 export async function emailAboutBrokenBackups(broken: BrokenBackup[]): Promise<void> {
@@ -14,6 +13,6 @@ export async function emailAboutBrokenBackups(broken: BrokenBackup[]): Promise<v
     );
   } catch (error) {
     logError("Failed to open support email:", error);
-    Alert.alert("No Email App", "Please write to budgetize.app@gmail.com.");
+    toast.error("No Email App", "Please write to budgetize.app@gmail.com.");
   }
 }

@@ -15,13 +15,14 @@ import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef } from "react";
 import {
   ActivityIndicator,
-  Alert,
   ScrollView,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { confirm } from "@/store/confirm-store";
+import { toast } from "@/store/toast-store";
 
 export default function ExchangeDetailScreen() {
   useMarkInteractive();
@@ -71,73 +72,55 @@ export default function ExchangeDetailScreen() {
 
     // If there are partial payments, create installment for remaining amount first
     if (hasPartialPayments && remainingAmount > 0.01) {
-      Alert.alert(
-        `Mark as ${actionText === "paid" ? "Paid" : "Received"}`,
-        `This will add an installment of ${currencySymbol}${remainingAmount.toLocaleString(undefined, {
+      confirm({
+        title: `Mark as ${actionText === "paid" ? "Paid" : "Received"}`,
+        message: `This will add an installment of ${currencySymbol}${remainingAmount.toLocaleString(undefined, {
           minimumFractionDigits: 2,
           maximumFractionDigits: 2,
         })} for the remaining amount and mark the exchange as ${actionText}. Continue?`,
-        [
-          { text: "Cancel", style: "cancel" },
-          {
-            text: "Confirm",
-            onPress: async () => {
-              try {
-                // Create installment for remaining amount with today's date
-                await createInstallment.mutateAsync({
-                  exchange_id: exchangeId,
-                  amount: remainingAmount,
-                  payment_date: format(new Date(), "yyyy-MM-dd"),
-                  note: `Final payment - marked as ${actionText}`,
-                });
+        onConfirm: async () => {
+          try {
+            // Create installment for remaining amount with today's date
+            await createInstallment.mutateAsync({
+              exchange_id: exchangeId,
+              amount: remainingAmount,
+              payment_date: format(new Date(), "yyyy-MM-dd"),
+              note: `Final payment - marked as ${actionText}`,
+            });
 
-                // Then mark as settled
-                await markAsSettled.mutateAsync(exchangeId);
-                
-                Alert.alert(
-                  "Success",
-                  `Installment added and exchange marked as ${actionText}`
-                );
-              } catch (error) {
-                Alert.alert("Error", "Failed to update exchange status");
-              }
-            },
-          },
-        ]
-      );
+            // Then mark as settled
+            await markAsSettled.mutateAsync(exchangeId);
+
+            toast.success(`Marked as ${actionText}`, "Installment added");
+          } catch (error) {
+            toast.error("Failed to update exchange status");
+          }
+        },
+      });
     } else {
       // No partial payments, just mark as settled
-      Alert.alert(
-        `Mark as ${actionText === "paid" ? "Paid" : "Received"}`,
-        `Are you sure this exchange has been ${actionText}?`,
-        [
-          { text: "Cancel", style: "cancel" },
-          {
-            text: "Confirm",
-            onPress: async () => {
-              try {
-                // Create installment for full amount with today's date
-                await createInstallment.mutateAsync({
-                  exchange_id: exchangeId,
-                  amount: exchange.amount,
-                  payment_date: format(new Date(), "yyyy-MM-dd"),
-                  note: `Marked as ${actionText}`,
-                });
+      confirm({
+        title: `Mark as ${actionText === "paid" ? "Paid" : "Received"}`,
+        message: `Are you sure this exchange has been ${actionText}?`,
+        onConfirm: async () => {
+          try {
+            // Create installment for full amount with today's date
+            await createInstallment.mutateAsync({
+              exchange_id: exchangeId,
+              amount: exchange.amount,
+              payment_date: format(new Date(), "yyyy-MM-dd"),
+              note: `Marked as ${actionText}`,
+            });
 
-                // Then mark as settled
-                await markAsSettled.mutateAsync(exchangeId);
-                
-                Alert.alert(
-                  "Success",
-                  `Installment added and exchange marked as ${actionText}`
-                );
-              } catch (error) {
-                Alert.alert("Error", "Failed to update exchange status");
-              }
-            },
-          },
-        ]
-      );
+            // Then mark as settled
+            await markAsSettled.mutateAsync(exchangeId);
+
+            toast.success(`Marked as ${actionText}`, "Installment added");
+          } catch (error) {
+            toast.error("Failed to update exchange status");
+          }
+        },
+      });
     }
   };
 
@@ -394,23 +377,18 @@ export default function ExchangeDetailScreen() {
                         currencySymbol={currencySymbol}
                         onPress={() => installmentBottomSheetRef.current?.present(exchangeId, inst)}
                         onDelete={() => {
-                          Alert.alert(
-                            "Delete Installment",
-                            "Are you sure you want to delete this installment?",
-                            [
-                              { text: "Cancel", style: "cancel" },
-                              {
-                                text: "Delete",
-                                style: "destructive",
-                                onPress: () => {
-                                  deleteInstallment.mutate({
-                                    id: inst.id,
-                                    exchangeId: exchangeId,
-                                  });
-                                },
-                              },
-                            ]
-                          );
+                          confirm({
+                            title: "Delete Installment",
+                            message: "Are you sure you want to delete this installment?",
+                            confirmLabel: "Delete",
+                            destructive: true,
+                            onConfirm: () => {
+                              deleteInstallment.mutate({
+                                id: inst.id,
+                                exchangeId: exchangeId,
+                              });
+                            },
+                          });
                         }}
                       />
                     ))}

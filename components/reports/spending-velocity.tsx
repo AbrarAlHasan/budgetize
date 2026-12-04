@@ -11,6 +11,7 @@ import {
   getPaceStatusColor,
   getPaceStatusLabel,
 } from '@/utils/spending-velocity';
+import { isAllTime } from '@/utils/date-range';
 
 interface SpendingVelocityProps {
   startDate: string;
@@ -32,7 +33,7 @@ export function SpendingVelocity({
     useFilters
   );
 
-  if (isLoading || !velocity) {
+  if (isAllTime(startDate, endDate) || isLoading || !velocity) {
     return null;
   }
 

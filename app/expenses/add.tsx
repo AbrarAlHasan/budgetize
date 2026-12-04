@@ -32,7 +32,6 @@ import { useNavigation } from "expo-router/react-navigation";
 import { useEffect, useRef, useState } from "react";
 import {
     ActivityIndicator,
-    Alert,
     Keyboard,
     KeyboardAvoidingView,
     Platform,
@@ -43,6 +42,8 @@ import {
     View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { confirm } from "@/store/confirm-store";
+import { toast } from "@/store/toast-store";
 
 export default function AddTransactionScreen() {
   useMarkInteractive();
@@ -347,18 +348,18 @@ export default function AddTransactionScreen() {
 
   const handleSave = async () => {
     if (!amount.trim()) {
-      Alert.alert("Error", "Amount is required");
+      toast.error("Amount is required");
       return;
     }
 
     const amountValue = parseFloat(amount);
     if (isNaN(amountValue) || amountValue <= 0) {
-      Alert.alert("Error", "Please enter a valid amount");
+      toast.error("Please enter a valid amount");
       return;
     }
 
     if (!accountId) {
-      Alert.alert("Error", "Please select an account");
+      toast.error("Please select an account");
       return;
     }
 
@@ -379,7 +380,7 @@ export default function AddTransactionScreen() {
           payment_mode: paymentMode.trim() || null,
           tag_ids: selectedTagIds.length > 0 ? selectedTagIds : undefined,
         });
-        Alert.alert("Success", "Transaction updated successfully");
+        toast.success("Transaction updated");
       } else {
         await createTransaction.mutateAsync({
           account_id: accountId,
@@ -403,12 +404,11 @@ export default function AddTransactionScreen() {
           });
         }
 
-        Alert.alert("Success", "Transaction created successfully");
+        toast.success("Transaction created");
       }
       router.back();
     } catch (error) {
-      Alert.alert(
-        "Error",
+      toast.error(
         isEditMode
           ? "Failed to update transaction"
           : "Failed to create transaction",
@@ -419,26 +419,21 @@ export default function AddTransactionScreen() {
   const handleDelete = () => {
     if (!isEditMode || !transactionId) return;
 
-    Alert.alert(
-      "Delete Transaction",
-      "Are you sure you want to delete this transaction?",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: async () => {
-            try {
-              await deleteTransaction.mutateAsync(transactionId);
-              Alert.alert("Success", "Transaction deleted successfully");
-              router.back();
-            } catch (error) {
-              Alert.alert("Error", "Failed to delete transaction");
-            }
-          },
-        },
-      ],
-    );
+    confirm({
+      title: "Delete Transaction",
+      message: "Are you sure you want to delete this transaction?",
+      confirmLabel: "Delete",
+      destructive: true,
+      onConfirm: async () => {
+        try {
+          await deleteTransaction.mutateAsync(transactionId);
+          toast.success("Transaction deleted");
+          router.back();
+        } catch (error) {
+          toast.error("Failed to delete transaction");
+        }
+      },
+    });
   };
 
   const toggleTag = (tagId: number) => {

@@ -4,13 +4,13 @@ import { useDeleteTransaction } from '@/hooks/queries/use-transactions';
 import { transactionRepository } from '@/repositories/transaction.repository';
 import { transactionTagRepository } from '@/repositories/transaction-tag.repository';
 import { TransactionActionsBottomSheetRef } from '@/components/transaction-actions-bottom-sheet';
-import { useCustomAlert } from '@/hooks/use-custom-alert';
+import { confirm } from '@/store/confirm-store';
+import { toast } from '@/store/toast-store';
 
 export function useTransactionActions() {
   const actionsBottomSheetRef = useRef<TransactionActionsBottomSheetRef>(null);
   const [selectedTransactionId, setSelectedTransactionId] = useState<number | null>(null);
   const deleteTransaction = useDeleteTransaction();
-  const { alert } = useCustomAlert();
 
   const handleLongPress = useCallback((transactionId: number) => {
     setSelectedTransactionId(transactionId);
@@ -31,28 +31,20 @@ export function useTransactionActions() {
     const transactionId = selectedTransactionId;
     setSelectedTransactionId(null);
     
-    alert(
-      'Delete Transaction',
-      'Are you sure you want to delete this transaction?',
-      [
-        {
-          text: 'Cancel',
-          style: 'cancel',
-        },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await deleteTransaction.mutateAsync(transactionId);
-            } catch (error) {
-              alert('Error', 'Failed to delete transaction');
-            }
-          },
-        },
-      ]
-    );
-  }, [selectedTransactionId, deleteTransaction, alert]);
+    confirm({
+      title: 'Delete Transaction',
+      message: 'Are you sure you want to delete this transaction?',
+      confirmLabel: 'Delete',
+      destructive: true,
+      onConfirm: async () => {
+        try {
+          await deleteTransaction.mutateAsync(transactionId);
+        } catch (error) {
+          toast.error('Failed to delete transaction');
+        }
+      },
+    });
+  }, [selectedTransactionId, deleteTransaction]);
 
   const handleDuplicate = useCallback(async () => {
     if (!selectedTransactionId) return;
@@ -65,7 +57,7 @@ export function useTransactionActions() {
       // Fetch transaction data
       const transaction = await transactionRepository.findById(transactionId);
       if (!transaction) {
-        alert('Error', 'Transaction not found');
+        toast.error('Transaction not found');
         return;
       }
 
@@ -93,9 +85,9 @@ export function useTransactionActions() {
         },
       });
     } catch (error) {
-      alert('Error', 'Failed to duplicate transaction');
+      toast.error('Failed to duplicate transaction');
     }
-  }, [selectedTransactionId, alert]);
+  }, [selectedTransactionId]);
 
   return {
     actionsBottomSheetRef,

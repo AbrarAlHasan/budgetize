@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from "react";
-import { Alert } from "react-native";
 
 import { formatBackupMoment } from "@/components/cloud-backup/drive-format";
 import { backupDate } from "@/services/backup/core/migration";
@@ -11,17 +10,16 @@ import {
 } from "@/services/drive/backups";
 import { logError } from "@/utils/logger";
 import { RESTORE_WARNING, restoreWithPrompts } from "@/utils/restore-flow";
+import { confirm } from "@/store/confirm-store";
+import { toast } from "@/store/toast-store";
 
 export interface BusyBackup {
   id: string;
   action: "restore" | "delete";
 }
 
-function confirm(title: string, message: string, label: string, onConfirm: () => void) {
-  Alert.alert(title, message, [
-    { text: "Cancel", style: "cancel" },
-    { text: label, style: "destructive", onPress: onConfirm },
-  ]);
+function confirmDestructive(title: string, message: string, label: string, onConfirm: () => void) {
+  confirm({ title, message, confirmLabel: label, destructive: true, onConfirm });
 }
 
 /**
@@ -64,7 +62,7 @@ export function useDriveBackups(version: string) {
     const restored = await restoreWithPrompts(() => loadDriveBackup(file));
     setBusy(null);
     if (restored) {
-      Alert.alert("Restore Complete", "Your data has been restored.");
+      toast.success("Restore Complete", "Your data has been restored.");
     }
   };
 
@@ -75,7 +73,7 @@ export function useDriveBackups(version: string) {
       await load();
     } catch (error) {
       logError("Could not delete Drive backup:", error);
-      Alert.alert("Delete Failed", error instanceof Error ? error.message : "Please try again.");
+      toast.error("Delete Failed", error instanceof Error ? error.message : "Please try again.");
     } finally {
       setBusy(null);
     }
@@ -88,14 +86,14 @@ export function useDriveBackups(version: string) {
     busy,
     reload,
     restore: (file: DriveFile) =>
-      confirm(
+      confirmDestructive(
         "Restore Backup",
         `${formatBackupMoment(backupDate(file))}\n\n${RESTORE_WARNING}`,
         "Restore",
         () => runRestore(file),
       ),
     remove: (file: DriveFile) =>
-      confirm(
+      confirmDestructive(
         "Delete Backup",
         `Delete the backup from ${formatBackupMoment(backupDate(file))} from Google Drive? This cannot be undone.`,
         "Delete",

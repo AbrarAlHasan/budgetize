@@ -7,6 +7,7 @@ import { useUIStore, type FilterContext } from '@/store/ui-store';
 import { useAccounts } from '@/hooks/queries/use-accounts';
 import { useCategories } from '@/hooks/queries/use-categories';
 import { useTags } from '@/hooks/queries/use-tags';
+import { isAllTime } from '@/utils/date-range';
 
 interface ActiveFilterChipsProps {
   context: FilterContext;
@@ -106,8 +107,9 @@ export function ActiveFilterChips({ context }: ActiveFilterChipsProps) {
     if (filters.startDate || filters.endDate) {
       const formatDate = (date?: string | null) =>
         date ? format(new Date(date), 'dd MMM yyyy') : '';
-      const label =
-        filters.startDate && filters.endDate
+      const label = isAllTime(filters.startDate, filters.endDate)
+        ? 'All time'
+        : filters.startDate && filters.endDate
           ? `${formatDate(filters.startDate)} → ${formatDate(filters.endDate)}`
           : filters.startDate
             ? `From ${formatDate(filters.startDate)}`

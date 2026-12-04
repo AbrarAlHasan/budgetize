@@ -9,9 +9,10 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Alert, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import BottomSheet from "./bottom-sheet";
 import { Button } from "./ui/button";
+import { toast } from "@/store/toast-store";
 
 export interface AddCategoryBottomSheetRef {
   present: () => void;
@@ -47,7 +48,7 @@ export const AddCategoryBottomSheet = forwardRef<
 
   const handleCreate = async () => {
     if (!categoryName.trim()) {
-      Alert.alert("Error", "Category name is required");
+      toast.error("Category name is required");
       return;
     }
 
@@ -57,20 +58,20 @@ export const AddCategoryBottomSheet = forwardRef<
         (category) => category.name.toLowerCase() === categoryName.trim().toLowerCase()
       )
     ) {
-      Alert.alert("Error", "Category with this name already exists");
+      toast.error("Category with this name already exists");
       return;
     }
 
     try {
       const newCategory = await createCategory.mutateAsync({ name: categoryName.trim() });
-      Alert.alert("Success", "Category created successfully");
+      toast.success("Category created");
       setCategoryName("");
       if (onCategoryCreated) {
         onCategoryCreated(newCategory.id);
       }
       handleClose();
     } catch (error) {
-      Alert.alert("Error", "Failed to create category");
+      toast.error("Failed to create category");
     }
   };
 

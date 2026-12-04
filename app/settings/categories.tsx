@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Stack, router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -8,6 +8,8 @@ import { useMarkInteractive } from '@/hooks/use-mark-interactive';
 import { Card } from '@/components/ui/card';
 import { AddCategoryBottomSheet, AddCategoryBottomSheetRef } from '@/components/add-category-bottom-sheet';
 import { EditCategoryBottomSheet, EditCategoryBottomSheetRef } from '@/components/edit-category-bottom-sheet';
+import { confirm } from '@/store/confirm-store';
+import { toast } from '@/store/toast-store';
 
 export default function CategoriesManagementScreen() {
   useMarkInteractive();
@@ -27,25 +29,20 @@ export default function CategoriesManagementScreen() {
   };
 
   const handleDeleteCategory = (categoryId: number, categoryName: string) => {
-    Alert.alert(
-      'Delete Category',
-      `Are you sure you want to delete "${categoryName}"? This action cannot be undone.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await deleteCategory.mutateAsync(categoryId);
-              Alert.alert('Success', 'Category deleted successfully');
-            } catch (error) {
-              Alert.alert('Error', 'Failed to delete category');
-            }
-          },
-        },
-      ]
-    );
+    confirm({
+      title: 'Delete Category',
+      message: `Are you sure you want to delete "${categoryName}"? This action cannot be undone.`,
+      confirmLabel: 'Delete',
+      destructive: true,
+      onConfirm: async () => {
+        try {
+          await deleteCategory.mutateAsync(categoryId);
+          toast.success('Category deleted');
+        } catch (error) {
+          toast.error('Failed to delete category');
+        }
+      },
+    });
   };
 
   if (isLoading) {

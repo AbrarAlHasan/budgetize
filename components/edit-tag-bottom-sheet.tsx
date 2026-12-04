@@ -10,9 +10,10 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Alert, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import BottomSheet from "./bottom-sheet";
 import { Button } from "./ui/button";
+import { toast } from "@/store/toast-store";
 
 export interface EditTagBottomSheetRef {
   present: () => void;
@@ -60,18 +61,18 @@ export const EditTagBottomSheet = forwardRef<
 
   const handleUpdate = async () => {
     if (!tagId) {
-      Alert.alert("Error", "Tag ID is missing");
+      toast.error("Tag ID is missing");
       return;
     }
 
     if (!tagName.trim()) {
-      Alert.alert("Error", "Tag name is required");
+      toast.error("Tag name is required");
       return;
     }
 
     // Check if tag name is unchanged
     if (tagName.trim() === initialName?.trim()) {
-      Alert.alert("Info", "No changes made to tag name");
+      toast.info("No changes made to tag name");
       return;
     }
 
@@ -83,20 +84,20 @@ export const EditTagBottomSheet = forwardRef<
           tag.name.toLowerCase() === tagName.trim().toLowerCase()
       )
     ) {
-      Alert.alert("Error", "Tag with this name already exists");
+      toast.error("Tag with this name already exists");
       return;
     }
 
     try {
       await updateTag.mutateAsync({ id: tagId, name: tagName.trim() });
-      Alert.alert("Success", "Tag updated successfully");
+      toast.success("Tag updated");
       setTagName("");
       if (onTagUpdated) {
         onTagUpdated(tagId);
       }
       handleClose();
     } catch (error) {
-      Alert.alert("Error", "Failed to update tag");
+      toast.error("Failed to update tag");
     }
   };
 

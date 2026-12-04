@@ -11,7 +11,8 @@ import { useColorScheme } from "@/hooks/use-color-scheme";
 import { useMarkInteractive } from "@/hooks/use-mark-interactive";
 import { useSettingsStore } from "@/store/settings-store";
 import { useUIStore, type FilterContext } from "@/store/ui-store";
-import { endOfMonth, format, startOfMonth, subMonths } from "date-fns";
+import { ALL_TIME_RANGE, isAllTime } from "@/utils/date-range";
+import { endOfMonth, format, parseISO, startOfMonth, subMonths } from "date-fns";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { ScrollView, Text, TouchableOpacity, View } from "react-native";
@@ -73,21 +74,29 @@ export default function FiltersScreen() {
 
   // Local state for date pickers
   const [startDate, setStartDate] = useState<Date | null>(
-    filters.startDate ? new Date(filters.startDate) : null
+    filters.startDate ? parseISO(filters.startDate) : null
   );
   const [endDate, setEndDate] = useState<Date | null>(
-    filters.endDate ? new Date(filters.endDate) : null
+    filters.endDate ? parseISO(filters.endDate) : null
   );
+
+  const allTime = isAllTime(
+    startDate && format(startDate, "yyyy-MM-dd"),
+    endDate && format(endDate, "yyyy-MM-dd")
+  );
+  // The pickers stay empty for all time, so picking a date starts a new range
+  const shownStartDate = allTime ? null : startDate;
+  const shownEndDate = allTime ? null : endDate;
 
   // Update local state when filters change
   useEffect(() => {
     if (filters.startDate) {
-      setStartDate(new Date(filters.startDate));
+      setStartDate(parseISO(filters.startDate));
     } else {
       setStartDate(null);
     }
     if (filters.endDate) {
-      setEndDate(new Date(filters.endDate));
+      setEndDate(parseISO(filters.endDate));
     } else {
       setEndDate(null);
     }
@@ -169,6 +178,7 @@ export default function FiltersScreen() {
       | "last3Months"
       | "last6Months"
       | "year"
+      | "all"
   ) => {
     const today = new Date();
     let start: Date;
@@ -202,6 +212,10 @@ export default function FiltersScreen() {
       case "year":
         start = new Date(today.getFullYear(), 0, 1);
         end = new Date(today.getFullYear(), 11, 31);
+        break;
+      case "all":
+        start = parseISO(ALL_TIME_RANGE.startDate);
+        end = parseISO(ALL_TIME_RANGE.endDate);
         break;
     }
 
@@ -351,6 +365,21 @@ export default function FiltersScreen() {
                       This Year
                     </Text>
                   </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => handleQuickFilter("all")}
+                    activeOpacity={0.7}
+                    className="rounded-lg px-3 py-1.5 border"
+                    style={{
+                      backgroundColor: isDark ? "#374151" : "#E5E7EB",
+                      borderColor: "#9CA3AF",
+                      borderWidth: 1,
+                      borderRadius: 8,
+                    }}
+                  >
+                    <Text className="text-xs font-medium" style={{ color: isDark ? "#F3F4F6" : "#1F2937" }}>
+                      All Time
+                    </Text>
+                  </TouchableOpacity>
                 </View>
               </ScrollView>
             </View>
@@ -360,17 +389,22 @@ export default function FiltersScreen() {
               <Text className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-3">
                 Date Range
               </Text>
+              {allTime && (
+                <Text className="text-sm text-gray-500 dark:text-gray-400 mb-3">
+                  Showing all time. Pick a date to narrow it down.
+                </Text>
+              )}
               <DatePicker
                 label="Start Date"
-                value={startDate}
+                value={shownStartDate}
                 onChange={(date) => {
                   setStartDate(date);
                   // If end date is before new start date, clear it
-                  if (endDate && date && date > endDate) {
+                  if (shownEndDate && date && date > shownEndDate) {
                     setEndDate(null);
                   }
                   // If no end date is set, automatically set it to the same date for single-day filtering
-                  if (!endDate && date) {
+                  if (!shownEndDate && date) {
                     setEndDate(date);
                   }
                   // Automatically open end date picker after start date is selected
@@ -382,9 +416,9 @@ export default function FiltersScreen() {
               <DatePicker
                 ref={endDatePickerRef}
                 label="End Date"
-                value={endDate}
+                value={shownEndDate}
                 onChange={(date) => setEndDate(date)}
-                minDate={startDate || undefined}
+                minDate={shownStartDate || undefined}
               />
             </Card>
 

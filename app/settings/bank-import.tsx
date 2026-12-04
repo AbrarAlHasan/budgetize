@@ -29,7 +29,6 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   ScrollView,
   Text,
   TextInput,
@@ -37,6 +36,8 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { confirm } from '@/store/confirm-store';
+import { toast } from '@/store/toast-store';
 
 export default function BankImportScreen() {
   useMarkInteractive();
@@ -86,7 +87,7 @@ export default function BankImportScreen() {
 
   const loadBankStatement = async () => {
     if (!params.fileUri) {
-      Alert.alert('Error', 'No file provided');
+      toast.error('No file provided');
       router.back();
       return;
     }
@@ -95,7 +96,7 @@ export default function BankImportScreen() {
       setIsLoading(true);
 
       if (!params.bank) {
-        Alert.alert('Error', 'Bank not specified');
+        toast.error('Bank not specified');
         router.back();
         return;
       }
@@ -124,13 +125,13 @@ export default function BankImportScreen() {
       setTransactions(filteredTransactions);
     } catch (error) {
       logError('Failed to parse bank statement:', error);
-      Alert.alert(
+      toast.error(
         'Parse Error',
         error instanceof Error
           ? error.message
-          : 'Failed to parse bank statement file',
-        [{ text: 'OK', onPress: () => router.back() }]
+          : 'Failed to parse bank statement file'
       );
+      router.back();
     } finally {
       setIsLoading(false);
     }
@@ -271,7 +272,7 @@ export default function BankImportScreen() {
     );
 
     if (invalidTransactions.length > 0) {
-      Alert.alert(
+      toast.error(
         'Missing Accounts',
         `Please select an account for all transactions. ${invalidTransactions.length} transaction(s) are missing an account.`
       );
@@ -282,84 +283,79 @@ export default function BankImportScreen() {
     const transactionsToImport = transactions.filter((t) => !t.isDeleted);
 
     if (transactionsToImport.length === 0) {
-      Alert.alert('No Transactions', 'No transactions to import.');
+      toast.info('No transactions to import.');
       return;
     }
 
-    Alert.alert(
-      'Confirm Import',
-      `Import ${transactionsToImport.length} transaction(s)?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Import',
-          onPress: async () => {
-            try {
-              setIsImporting(true);
-              let successCount = 0;
-              let errorCount = 0;
+    confirm({
+      title: 'Confirm Import',
+      message: `Import ${transactionsToImport.length} transaction(s)?`,
+      confirmLabel: 'Import',
+      onConfirm: async () => {
+        try {
+          setIsImporting(true);
+          let successCount = 0;
+          let errorCount = 0;
 
-              // Create transactions in batches
-              for (const transaction of transactionsToImport) {
-                if (!transaction.accountId) {
-                  continue;
-                }
-
-                try {
-                  // Prepare transaction data
-                  const transactionData = {
-                    account_id: transaction.accountId,
-                    category_id: transaction.categoryId,
-                    amount: transaction.amount,
-                    type: transaction.type,
-                    date: transaction.date,
-                    note: transaction.note || null,
-                    payment_mode: transaction.paymentMode || null,
-                    tag_ids:
-                      transaction.tagIds.length > 0
-                        ? transaction.tagIds
-                        : undefined,
-                  };
-
-                  // Create transaction with tags (repository handles tag_ids)
-                  await createTransaction.mutateAsync(transactionData);
-
-                  successCount++;
-                } catch (error) {
-                  logError('Failed to import transaction:', error);
-                  errorCount++;
-                }
-              }
-
-              // Invalidate queries to refresh UI
-              await queryClient.invalidateQueries();
-
-              if (errorCount > 0) {
-                Alert.alert(
-                  'Import Partially Complete',
-                  `Successfully imported ${successCount} transaction(s). ${errorCount} transaction(s) failed.`,
-                  [{ text: 'OK', onPress: () => router.back() }]
-                );
-              } else {
-                Alert.alert(
-                  'Import Complete',
-                  `Successfully imported ${successCount} transaction(s).`,
-                  [{ text: 'OK', onPress: () => router.back() }]
-                );
-              }
-            } catch (error) {
-              logError('Import failed:', error);
-              Alert.alert(
-                'Import Failed',
-                'Some transactions could not be imported. Please try again.'
-              );
-            } finally {
-              setIsImporting(false);
+          // Create transactions in batches
+          for (const transaction of transactionsToImport) {
+            if (!transaction.accountId) {
+              continue;
             }
-          },
-        },
-      ]
-    );
+
+            try {
+              // Prepare transaction data
+              const transactionData = {
+                account_id: transaction.accountId,
+                category_id: transaction.categoryId,
+                amount: transaction.amount,
+                type: transaction.type,
+                date: transaction.date,
+                note: transaction.note || null,
+                payment_mode: transaction.paymentMode || null,
+                tag_ids:
+                  transaction.tagIds.length > 0
+                    ? transaction.tagIds
+                    : undefined,
+              };
+
+              // Create transaction with tags (repository handles tag_ids)
+              await createTransaction.mutateAsync(transactionData);
+
+              successCount++;
+            } catch (error) {
+              logError('Failed to import transaction:', error);
+              errorCount++;
+            }
+          }
+
+          // Invalidate queries to refresh UI
+          await queryClient.invalidateQueries();
+
+          if (errorCount > 0) {
+            toast.error(
+              'Import Partially Complete',
+              `Imported ${successCount} transaction(s). ${errorCount} failed.`
+            );
+            router.back();
+          } else {
+            toast.success(
+              'Import Complete',
+              `Successfully imported ${successCount} transaction(s).`
+            );
+            router.back();
+          }
+        } catch (error) {
+          logError('Import failed:', error);
+          toast.error(
+            'Import Failed',
+            'Some transactions could not be imported. Please try again.'
+          );
+        } finally {
+          setIsImporting(false);
+        }
+      },
+    });
   };
 
   const accountOptions =

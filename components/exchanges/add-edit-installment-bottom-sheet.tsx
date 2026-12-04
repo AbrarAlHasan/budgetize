@@ -8,9 +8,10 @@ import { Ionicons } from "@expo/vector-icons";
 import { format, parseISO } from "date-fns";
 import { BottomSheetModalMethods } from "@gorhom/bottom-sheet/lib/typescript/types";
 import React, { forwardRef, useCallback, useImperativeHandle, useRef, useState, useEffect } from "react";
-import { Alert, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Text, TextInput, TouchableOpacity, View } from "react-native";
 import BottomSheet from "../bottom-sheet";
 import { Button } from "../ui/button";
+import { toast } from "@/store/toast-store";
 
 export interface AddEditInstallmentBottomSheetRef {
   present: (exchangeId: number, installment?: DecryptedExchangeInstallment) => void;
@@ -88,13 +89,13 @@ export const AddEditInstallmentBottomSheet = forwardRef<
     if (!exchangeId || !exchange) return;
 
     if (!amount.trim()) {
-      Alert.alert("Error", "Amount is required");
+      toast.error("Amount is required");
       return;
     }
 
     const amountValue = parseFloat(amount);
     if (isNaN(amountValue) || amountValue <= 0) {
-      Alert.alert("Error", "Please enter a valid amount");
+      toast.error("Please enter a valid amount");
       return;
     }
 
@@ -107,7 +108,7 @@ export const AddEditInstallmentBottomSheet = forwardRef<
 
       if (newTotalPaid > exchange.amount) {
         const remaining = exchange.amount - (currentTotalPaid - oldInstallmentAmount);
-        Alert.alert(
+        toast.error(
           "Amount Exceeds Limit",
           `The total installments cannot exceed the exchange amount of ${currencySymbol}${exchange.amount.toLocaleString(undefined, {
             minimumFractionDigits: 2,
@@ -126,7 +127,7 @@ export const AddEditInstallmentBottomSheet = forwardRef<
 
       if (newTotalPaid > exchange.amount) {
         const remaining = exchange.amount - currentTotalPaid;
-        Alert.alert(
+        toast.error(
           "Amount Exceeds Limit",
           `The total installments cannot exceed the exchange amount of ${currencySymbol}${exchange.amount.toLocaleString(undefined, {
             minimumFractionDigits: 2,
@@ -150,7 +151,7 @@ export const AddEditInstallmentBottomSheet = forwardRef<
           payment_date: dateString,
           note: note.trim() || null,
         });
-        Alert.alert("Success", "Installment updated successfully");
+        toast.success("Installment updated");
       } else {
         await createInstallment.mutateAsync({
           exchange_id: exchangeId,
@@ -158,7 +159,7 @@ export const AddEditInstallmentBottomSheet = forwardRef<
           payment_date: dateString,
           note: note.trim() || null,
         });
-        Alert.alert("Success", "Installment added successfully");
+        toast.success("Installment added");
       }
 
       if (onInstallmentSaved) {
@@ -173,9 +174,9 @@ export const AddEditInstallmentBottomSheet = forwardRef<
       
       // Check if it's a validation error about exceeding limit
       if (errorMessage.includes("exceeds the exchange limit") || errorMessage.includes("exceeds the limit")) {
-        Alert.alert("Amount Exceeds Limit", errorMessage);
+        toast.error("Amount Exceeds Limit", errorMessage);
       } else {
-        Alert.alert("Error", errorMessage);
+        toast.error(errorMessage);
       }
     }
   };

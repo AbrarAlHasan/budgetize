@@ -1,5 +1,6 @@
-import { Alert } from 'react-native';
 import { logError } from '@/utils/logger';
+import { confirm } from '@/store/confirm-store';
+import { toast } from '@/store/toast-store';
 
 export interface AppError {
   message: string;
@@ -19,16 +20,12 @@ export function handleError(error: unknown, defaultMessage = 'An error occurred'
   }
 
   logError('Error:', error);
-  Alert.alert('Error', message);
+  toast.error(message);
 }
 
 export function handleSuccess(message: string, onDismiss?: () => void): void {
-  Alert.alert('Success', message, [
-    {
-      text: 'OK',
-      onPress: onDismiss,
-    },
-  ]);
+  toast.success(message);
+  onDismiss?.();
 }
 
 export function handleConfirm(
@@ -37,17 +34,6 @@ export function handleConfirm(
   onConfirm: () => void,
   onCancel?: () => void
 ): void {
-  Alert.alert(title, message, [
-    {
-      text: 'Cancel',
-      style: 'cancel',
-      onPress: onCancel,
-    },
-    {
-      text: 'Confirm',
-      style: 'destructive',
-      onPress: onConfirm,
-    },
-  ]);
+  confirm({ title, message, destructive: true, onConfirm, onCancel });
 }
 

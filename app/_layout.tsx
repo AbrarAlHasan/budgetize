@@ -19,7 +19,8 @@ import { BackupNoticeScreen } from "@/components/onboarding/backup-notice-screen
 import { OnboardingScreen } from "@/components/onboarding/onboarding-screen";
 import { RestoreOverlay } from "@/components/cloud-backup/restore-overlay";
 import { LockScreen } from "@/components/security/lock-screen";
-import { AlertProvider } from "@/components/ui/alert";
+import { ConfirmDialogHost } from "@/components/ui/confirm-dialog";
+import { ToastHost } from "@/components/ui/toast";
 import { UpdateScreen } from "@/components/update-screen";
 import { useAutoCloudBackup } from "@/hooks/use-auto-cloud-backup";
 import { useInAppUpdates } from "@/hooks/use-in-app-updates";
@@ -32,6 +33,7 @@ import { backupNoticeStorage } from "@/storage/backup-notice";
 import { onboardingStorage } from "@/storage/onboarding";
 import { serverMigrationStorage } from "@/storage/server-migration";
 import { useAuthStore } from "@/store/auth-store";
+import { useConfirmStore } from "@/store/confirm-store";
 import { useSecurityStore } from "@/store/security-store";
 import { useServerMigrationStore } from "@/store/server-migration-store";
 import { useSettingsStore } from "@/store/settings-store";
@@ -223,10 +225,14 @@ function RootLayout() {
         // Then check onboarding
         const completed = onboardingStorage.isCompleted();
         setShowOnboarding(!completed);
+        // A new install never saw the old backup, so there is no change to tell it about.
+        if (!completed) {
+          backupNoticeStorage.setSeen();
+        }
         // Asked on every launch until the move is done. It replaces the notice.
         const moveBackups = completed && serverMigrationStorage.isPending();
         setShowMoveBackups(moveBackups);
-        setShowBackupNotice(!moveBackups && !backupNoticeStorage.isSeen());
+        setShowBackupNotice(completed && !moveBackups && !backupNoticeStorage.isSeen());
       } catch (error) {
         logError("Error initializing app:", error);
         setThemeSynced(true); // Still mark as synced even on error
@@ -278,6 +284,8 @@ function RootLayout() {
             // Inactive state shows splash overlay, background state requires re-authentication
             if (nextAppState === "background") {
               setAuthenticated(false);
+              // A pending confirmation must not be usable over the lock screen
+              useConfirmStore.getState().clear();
             }
           }
         } catch (error) {
@@ -436,11 +444,10 @@ function RootLayout() {
     return <MoveBackupsScreen onClose={closeMoveBackups} />;
   }
 
-  // Tell people once that cloud backup moved, after an update or a new install
+  // Tell people who updated, once, that cloud backup moved
   if (showBackupNotice) {
     return (
       <BackupNoticeScreen
-        isExistingUser={!showOnboarding}
         onSetUpDrive={() => closeBackupNotice(true)}
         onClose={() => closeBackupNotice(false)}
       />
@@ -476,30 +483,28 @@ function RootLayout() {
     >
       <GestureHandlerRootView style={{ flex: 1 }}>
         <QueryClientProvider client={queryClient}>
-          <AlertProvider>
-            <BottomSheetModalProvider>
-              <ThemeProvider
-                value={
-                  normalizedColorScheme === "dark" ? DarkTheme : DefaultTheme
-                }
-              >
-                <Stack>
-                  <Stack.Screen
-                    name="(tabs)"
-                    options={{ headerShown: false }}
-                  />
-                  <Stack.Screen
-                    name="modal"
-                    options={{ presentation: "modal", title: "Modal" }}
-                  />
-                </Stack>
-                <StatusBar
-                  style={normalizedColorScheme === "dark" ? "light" : "dark"}
+          <BottomSheetModalProvider>
+            <ThemeProvider
+              value={
+                normalizedColorScheme === "dark" ? DarkTheme : DefaultTheme
+              }
+            >
+              <Stack>
+                <Stack.Screen
+                  name="(tabs)"
+                  options={{ headerShown: false }}
                 />
-                <MoveBackupsModal />
-              </ThemeProvider>
-            </BottomSheetModalProvider>
-          </AlertProvider>
+                <Stack.Screen
+                  name="modal"
+                  options={{ presentation: "modal", title: "Modal" }}
+                />
+              </Stack>
+              <StatusBar
+                style={normalizedColorScheme === "dark" ? "light" : "dark"}
+              />
+              <MoveBackupsModal />
+            </ThemeProvider>
+          </BottomSheetModalProvider>
         </QueryClientProvider>
       </GestureHandlerRootView>
     </View>
@@ -521,6 +526,9 @@ function RootLayoutWithShareIntent() {
       <View style={{ flex: 1 }}>
         <RootLayout />
         <RestoreOverlay />
+        {/* Outside RootLayout so they also work during onboarding and the lock screen */}
+        <ConfirmDialogHost />
+        <ToastHost />
       </View>
     </ShareIntentProvider>
   );

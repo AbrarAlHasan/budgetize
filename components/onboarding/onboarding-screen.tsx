@@ -1,6 +1,6 @@
 import { StatusBar } from "expo-status-bar";
 import React, { useCallback, useEffect, useState } from "react";
-import { Alert, BackHandler } from "react-native";
+import { BackHandler } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 
 import { DriveRestoreStep } from "@/components/onboarding/drive-restore-step";
@@ -14,6 +14,7 @@ import { useSettingsStore } from "@/store/settings-store";
 import { logError } from "@/utils/logger";
 import { restoreWithPrompts } from "@/utils/restore-flow";
 import { seedDefaultCategoriesAndTags } from "@/utils/seed-defaults";
+import { toast } from "@/store/toast-store";
 
 interface OnboardingScreenProps {
   onComplete: () => void;
@@ -50,11 +51,11 @@ export function OnboardingScreen({ onComplete }: OnboardingScreenProps) {
       onComplete();
     } catch (error) {
       logError("Error seeding default data:", error);
-      Alert.alert(
+      toast.info(
         "Setup Complete",
         "Some default categories and tags could not be created. You can add them later.",
-        [{ text: "OK", onPress: onComplete }],
       );
+      onComplete();
     }
   };
 
@@ -70,7 +71,7 @@ export function OnboardingScreen({ onComplete }: OnboardingScreenProps) {
       }
     } catch (error) {
       logError("Could not connect Google Drive:", error);
-      Alert.alert(
+      toast.error(
         "Could Not Connect",
         error instanceof Error ? error.message : "Please try again.",
       );
@@ -85,12 +86,11 @@ export function OnboardingScreen({ onComplete }: OnboardingScreenProps) {
       }
       await useSettingsStore.getState().loadSettings();
       await useNotificationStore.getState().loadPreferences();
-      Alert.alert("Restore Complete", "Your data has been restored.", [
-        { text: "OK", onPress: () => onComplete() },
-      ]);
+      toast.success("Restore Complete", "Your data has been restored.");
+      onComplete();
     } catch (error) {
       logError("Could not pick a backup file:", error);
-      Alert.alert("Restore Failed", "Could not open the file picker.");
+      toast.error("Restore Failed", "Could not open the file picker.");
     }
   };
 

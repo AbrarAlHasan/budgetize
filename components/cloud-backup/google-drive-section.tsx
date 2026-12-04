@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "expo-router/react-navigation";
 import { useCallback, useState } from "react";
-import { Alert, Switch, Text, TouchableOpacity, View } from "react-native";
+import { Switch, Text, TouchableOpacity, View } from "react-native";
 
 import { DriveBackupList } from "@/components/cloud-backup/drive-backup-list";
 import { describeBackupStatus } from "@/components/cloud-backup/drive-format";
@@ -14,6 +14,8 @@ import { getCloudBackupBackgroundAvailability } from "@/services/cloud-backup-ba
 import { useDriveStore } from "@/store/drive-store";
 import { useServerMigrationStore } from "@/store/server-migration-store";
 import { logError } from "@/utils/logger";
+import { confirm } from "@/store/confirm-store";
+import { toast } from "@/store/toast-store";
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : "Please try again.";
@@ -36,10 +38,10 @@ export function GoogleDriveSection() {
     try {
       await backUpNow();
       setBackupCount((count) => count + 1);
-      Alert.alert("Backup Complete", "Your data is now saved in your Google Drive.");
+      toast.success("Backup Complete", "Your data is now saved in your Google Drive.");
     } catch (error) {
       logError("Drive backup failed:", error);
-      Alert.alert("Backup Failed", messageOf(error));
+      toast.error("Backup Failed", messageOf(error));
     } finally {
       setIsBackingUp(false);
     }
@@ -56,14 +58,17 @@ export function GoogleDriveSection() {
           migration.move();
           return;
         }
-        Alert.alert("Google Drive Connected", "Would you like to back up now?", [
-          { text: "Later", style: "cancel" },
-          { text: "Back Up Now", onPress: handleBackUp },
-        ]);
+        confirm({
+          title: "Google Drive Connected",
+          message: "Would you like to back up now?",
+          cancelLabel: "Later",
+          confirmLabel: "Back Up Now",
+          onConfirm: handleBackUp,
+        });
       }
     } catch (error) {
       logError("Could not connect Google Drive:", error);
-      Alert.alert("Could Not Connect", messageOf(error));
+      toast.error("Could Not Connect", messageOf(error));
     } finally {
       setIsConnecting(false);
     }
@@ -125,18 +130,13 @@ function ConnectedDrive({ email, isBackingUp, backupCount, onBackUp }: Connected
   );
 
   const handleDisconnect = () => {
-    Alert.alert(
-      "Disconnect Google Drive",
-      "Automatic backup will stop. Backups already in your Drive are kept.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Disconnect",
-          style: "destructive",
-          onPress: () => disconnect().catch((error) => Alert.alert("Error", messageOf(error))),
-        },
-      ],
-    );
+    confirm({
+      title: "Disconnect Google Drive",
+      message: "Automatic backup will stop. Backups already in your Drive are kept.",
+      confirmLabel: "Disconnect",
+      destructive: true,
+      onConfirm: () => disconnect().catch((error) => toast.error(messageOf(error))),
+    });
   };
 
   // A failed read must not look like an empty Drive. The status is about backups

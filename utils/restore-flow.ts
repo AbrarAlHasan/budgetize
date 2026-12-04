@@ -1,8 +1,7 @@
-import { Alert } from "react-native";
-
 import type { LoadedBackup } from "@/services/backup/core/types";
 import { restoreBackup } from "@/services/backup/restore";
 import { logError } from "@/utils/logger";
+import { toast } from "@/store/toast-store";
 
 /** Shown before every restore: there is no merge and no way back. */
 export const RESTORE_WARNING =
@@ -11,7 +10,7 @@ export const RESTORE_WARNING =
 function showFailure(error: unknown): void {
   logError("Restore failed:", error);
   const message = error instanceof Error ? error.message : null;
-  Alert.alert(
+  toast.error(
     "Restore Failed",
     `${message ?? "Could not restore the backup."}\n\nYour current data has not been replaced.`,
   );

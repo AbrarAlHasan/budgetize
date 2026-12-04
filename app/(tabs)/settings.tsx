@@ -20,7 +20,6 @@ import {
 import { BottomSheetSelect } from "@/components/ui/bottom-sheet-select";
 import { Card } from "@/components/ui/card";
 import { useTags } from "@/hooks/queries/use-tags";
-import { useCustomAlert } from "@/hooks/use-custom-alert";
 import { useInAppUpdates } from "@/hooks/use-in-app-updates";
 import { useMarkInteractive } from "@/hooks/use-mark-interactive";
 import { createBackupInDirectory } from "@/services/backup/export";
@@ -61,13 +60,14 @@ import {
     View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { confirm } from "@/store/confirm-store";
+import { toast } from "@/store/toast-store";
 
 export default function SettingsScreen() {
   useMarkInteractive();
   const queryClient = useQueryClient();
   const params = useLocalSearchParams<{ focusAccount?: string }>();
   const scrollViewRef = useRef<ScrollView>(null);
-  const { alert } = useCustomAlert();
   const { preferences, loadPreferences, updateReminderSettings, isLoading } =
     useNotificationStore();
   const {
@@ -149,10 +149,7 @@ export default function SettingsScreen() {
     if (enabled && !permissionGranted) {
       const granted = await requestNotificationPermissions();
       if (!granted) {
-        alert(
-          "Permission Required",
-          "Please enable notifications in your device settings to receive reminders.",
-        );
+        toast.error("Permission Required", "Please enable notifications in your device settings to receive reminders.");
         return;
       }
       setPermissionGranted(true);
@@ -227,26 +224,18 @@ export default function SettingsScreen() {
   };
 
   const handleResetOnboarding = () => {
-    alert(
-      "Reset Onboarding",
-      "This will reset the onboarding screens. You'll need to restart the app to see them again.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Reset",
-          style: "destructive",
-          onPress: () => {
-            onboardingStorage.reset();
-            backupNoticeStorage.reset();
-            alert(
-              "Success!",
-              "Onboarding has been reset. Please close and restart the app to see the onboarding screens again.",
-              [{ text: "OK" }],
-            );
-          },
-        },
-      ],
-    );
+    confirm({
+      title: "Reset Onboarding",
+      message:
+        "This will reset the onboarding screens. You'll need to restart the app to see them again.",
+      confirmLabel: "Reset",
+      destructive: true,
+      onConfirm: () => {
+        onboardingStorage.reset();
+        backupNoticeStorage.reset();
+        toast.success("Onboarding reset", "Close and restart the app to see the onboarding screens again.");
+      },
+    });
   };
 
   const runDummyDataSeed = async (size: DummyDataSize) => {
@@ -272,16 +261,13 @@ export default function SettingsScreen() {
         setDummyDataProgress(progress);
       });
       setDummyDataProgress(100);
-      alert(
+      toast.success(
         "Dummy Data Ready",
         `Generated ${summary.transactions} transactions across ${summary.accounts} accounts.\nPull to refresh to see the latest data.`,
       );
     } catch (error) {
       logError("Failed to seed dummy data:", error);
-      alert(
-        "Seeding Failed",
-        "Could not generate dummy data. Check the Metro logs for more details.",
-      );
+      toast.error("Seeding Failed", "Could not generate dummy data. Check the Metro logs for more details.");
     } finally {
       setIsSeedingDummyData(false);
       setDummyDataProgress(0);
@@ -294,20 +280,16 @@ export default function SettingsScreen() {
     }
 
     // Show confirmation alert first
-    alert(
-      "Replace Data with Dummy Set?",
-      "This will erase all existing accounts, categories, tags, and transactions, then seed dummy data based on your selection.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Continue",
-          style: "default",
-          onPress: () => {
-            dummyDataSizeBottomSheetRef.current?.present();
-          },
-        },
-      ],
-    );
+    confirm({
+      title: "Replace Data with Dummy Set?",
+      message:
+        "This will erase all existing accounts, categories, tags, and transactions, then seed dummy data based on your selection.",
+      confirmLabel: "Continue",
+      destructive: true,
+      onConfirm: () => {
+        dummyDataSizeBottomSheetRef.current?.present();
+      },
+    });
   };
 
   const handleDummyDataSizeSelect = (size: DummyDataSize) => {
@@ -325,7 +307,7 @@ export default function SettingsScreen() {
       const { file } = await createBackupInDirectory(createWorkDirectory());
 
       if (!(await Sharing.isAvailableAsync())) {
-        alert("Backup Failed", "Sharing is not available on this device.");
+        toast.error("Backup Failed", "Sharing is not available on this device.");
         return;
       }
       await Sharing.shareAsync(file.uri, {
@@ -334,7 +316,7 @@ export default function SettingsScreen() {
       });
     } catch (error) {
       logError("Backup failed:", error);
-      alert(
+      toast.error(
         "Backup Failed",
         error instanceof Error
           ? error.message
@@ -350,13 +332,12 @@ export default function SettingsScreen() {
       setIsRestoring(true);
       const uri = await pickBackupUri();
       if (uri && (await restoreWithPrompts(() => loadBackupFile(uri)))) {
-        alert("Restore Complete", "Your data has been successfully restored.", [
-          { text: "OK", onPress: () => router.replace("/(tabs)") },
-        ]);
+        toast.success("Restore Complete", "Your data has been successfully restored.");
+        router.replace("/(tabs)");
       }
     } catch (error) {
       logError("Could not pick a backup file:", error);
-      alert("Restore Failed", "Could not open the file picker. Please try again.");
+      toast.error("Restore Failed", "Could not open the file picker. Please try again.");
     } finally {
       setIsRestoring(false);
     }
@@ -367,18 +348,13 @@ export default function SettingsScreen() {
       return;
     }
 
-    alert(
-      "Import & Restore Data",
-      RESTORE_WARNING,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Import",
-          style: "destructive",
-          onPress: runRestoreData,
-        },
-      ],
-    );
+    confirm({
+      title: "Import & Restore Data",
+      message: RESTORE_WARNING,
+      confirmLabel: "Import",
+      destructive: true,
+      onConfirm: runRestoreData,
+    });
   };
 
   const handleImportBankStatement = () => {
@@ -407,7 +383,7 @@ export default function SettingsScreen() {
 
       const file = result.assets[0];
       if (!file.uri) {
-        alert("Error", "Failed to get file URI. Please try again.");
+        toast.error("Failed to get file URI. Please try again.");
         return;
       }
 
@@ -418,7 +394,7 @@ export default function SettingsScreen() {
       });
     } catch (error) {
       logError("Failed to pick bank statement file:", error);
-      alert("Error", "Failed to select file. Please try again.");
+      toast.error("Failed to select file. Please try again.");
     } finally {
       setIsImportingBankStatement(false);
     }
@@ -439,22 +415,13 @@ export default function SettingsScreen() {
       });
 
       if (success) {
-        alert(
-          "Export Complete",
-          "Your transactions have been exported to Excel and the share dialog has been opened.",
-        );
+        toast.success("Export Complete", "Your transactions have been exported to Excel and the share dialog has been opened.");
       } else {
-        alert(
-          "Export Failed",
-          "Could not export transactions. Please make sure you have transactions in the selected date range and try again.",
-        );
+        toast.error("Export Failed", "Could not export transactions. Please make sure you have transactions in the selected date range and try again.");
       }
     } catch (error) {
       logError("Excel export failed:", error);
-      alert(
-        "Export Failed",
-        "An unexpected error occurred while exporting to Excel.",
-      );
+      toast.error("Export Failed", "An unexpected error occurred while exporting to Excel.");
     } finally {
       setIsExportingExcel(false);
     }
@@ -468,17 +435,10 @@ export default function SettingsScreen() {
       // Invalidate all queries to refresh the UI
       await queryClient.invalidateQueries();
 
-      alert(
-        "Database Cleared",
-        "All data has been successfully cleared from the database.",
-        [{ text: "OK" }],
-      );
+      toast.success("Database Cleared", "All data has been successfully cleared from the database.");
     } catch (error) {
       logError("Failed to clear database:", error);
-      alert(
-        "Clear Failed",
-        "An error occurred while clearing the database. Please try again.",
-      );
+      toast.error("Clear Failed", "An error occurred while clearing the database. Please try again.");
     } finally {
       setIsClearingDatabase(false);
     }
@@ -489,18 +449,14 @@ export default function SettingsScreen() {
       return;
     }
 
-    alert(
-      "Clear All Data",
-      "This will permanently delete ALL data from the database:\n\n• All accounts\n• All transactions\n• All categories\n• All tags\n\nThis action CANNOT be undone. Make sure you have a backup if you want to restore this data later.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Clear All Data",
-          style: "destructive",
-          onPress: runClearDatabase,
-        },
-      ],
-    );
+    confirm({
+      title: "Clear All Data",
+      message:
+        "This will permanently delete ALL data from the database:\n\n• All accounts\n• All transactions\n• All categories\n• All tags\n\nThis action CANNOT be undone. Make sure you have a backup if you want to restore this data later.",
+      confirmLabel: "Clear All Data",
+      destructive: true,
+      onConfirm: runClearDatabase,
+    });
   };
 
   const handleCheckForUpdates = async () => {
@@ -524,10 +480,7 @@ export default function SettingsScreen() {
       await openSupportEmail();
     } catch (error) {
       logError("Failed to open support email:", error);
-      alert(
-        "Unable to Open Email",
-        "Please make sure you have an email app installed and configured on your device.",
-      );
+      toast.error("Unable to Open Email", "Please make sure you have an email app installed and configured on your device.");
     }
   };
 
@@ -538,9 +491,7 @@ export default function SettingsScreen() {
     if (isChangingPin) {
       // Changing PIN - just show success message
       setIsChangingPin(false);
-      alert("PIN Changed", "Your PIN has been changed successfully.", [
-        { text: "OK" },
-      ]);
+      toast.success("PIN Changed", "Your PIN has been changed successfully.");
     } else {
       // First time setup - enable lock and biometric
       await setIsLockEnabled(true);
@@ -563,11 +514,7 @@ export default function SettingsScreen() {
         logError("Biometric setup error:", error);
       }
 
-      alert(
-        "Security Enabled",
-        "App lock has been enabled successfully. Your app will now require authentication when you reopen it.",
-        [{ text: "OK" }],
-      );
+      toast.success("Security Enabled", "Your app will now require authentication when you reopen it.");
     }
   };
 
@@ -579,9 +526,7 @@ export default function SettingsScreen() {
   const handlePinVerifySuccess = async () => {
     setShowPinVerify(false);
     await setIsLockEnabled(false);
-    alert("App Lock Disabled", "App lock has been disabled successfully.", [
-      { text: "OK" },
-    ]);
+    toast.success("App Lock Disabled");
   };
 
   const handlePinVerifyCancel = () => {
@@ -733,20 +678,15 @@ export default function SettingsScreen() {
                     onValueChange={async (enabled) => {
                       if (enabled) {
                         // Show warning about data loss
-                        alert(
-                          "Enable App Lock",
-                          "You will need to set up a PIN. If you forget your PIN and don't have a backup, your data might be lost.\n\nMake sure to remember your PIN or keep a backup of your data.",
-                          [
-                            { text: "Cancel", style: "cancel" },
-                            {
-                              text: "Continue",
-                              style: "default",
-                              onPress: () => {
-                                setShowPinSetup(true);
-                              },
-                            },
-                          ],
-                        );
+                        confirm({
+                          title: "Enable App Lock",
+                          message:
+                            "You will need to set up a PIN. If you forget your PIN and don't have a backup, your data might be lost.\n\nMake sure to remember your PIN or keep a backup of your data.",
+                          confirmLabel: "Continue",
+                          onConfirm: () => {
+                            setShowPinSetup(true);
+                          },
+                        });
                       } else {
                         // Disable security - require PIN verification first
                         setShowPinVerify(true);

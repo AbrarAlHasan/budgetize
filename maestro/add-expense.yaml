@@ -27,6 +27,5 @@ appId: com.budgetize.app
       text: , Urgent
 - tapOn: , Urgent
 - tapOn: , Create Transaction
-- tapOn: OK
 - runFlow: verify-created-transaction.yaml
 

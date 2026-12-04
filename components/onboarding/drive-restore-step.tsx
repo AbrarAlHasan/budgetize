@@ -1,6 +1,6 @@
 import { format } from "date-fns";
 import React, { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Alert, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
 import { MIGRATED_NOTE } from "@/components/cloud-backup/drive-format";
 
@@ -14,6 +14,8 @@ import { useDriveStore } from "@/store/drive-store";
 import { useServerMigrationStore } from "@/store/server-migration-store";
 import { logError } from "@/utils/logger";
 import { RESTORE_WARNING, restoreWithPrompts } from "@/utils/restore-flow";
+import { confirm } from "@/store/confirm-store";
+import { toast } from "@/store/toast-store";
 
 function describe(file: DriveFile, isLatest: boolean): string {
   const count = file.appProperties?.transactions;
@@ -85,17 +87,19 @@ export function DriveRestoreStep({
     const restored = await restoreWithPrompts(() => loadDriveBackup(file));
     setRestoringId(null);
     if (restored) {
-      Alert.alert("Restore Complete", "Your data has been restored.", [
-        { text: "OK", onPress: onRestored },
-      ]);
+      toast.success("Restore Complete", "Your data has been restored.");
+      onRestored();
     }
   };
 
   const confirmRestore = (file: DriveFile) => {
-    Alert.alert("Restore Backup", RESTORE_WARNING, [
-      { text: "Cancel", style: "cancel" },
-      { text: "Restore", style: "destructive", onPress: () => restore(file) },
-    ]);
+    confirm({
+      title: "Restore Backup",
+      message: RESTORE_WARNING,
+      confirmLabel: "Restore",
+      destructive: true,
+      onConfirm: () => restore(file),
+    });
   };
 
   const isBusy = restoringId !== null || isSwitching;

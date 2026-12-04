@@ -9,9 +9,10 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Alert, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import BottomSheet from "./bottom-sheet";
 import { Button } from "./ui/button";
+import { toast } from "@/store/toast-store";
 
 export interface AddTagBottomSheetRef {
   present: () => void;
@@ -47,7 +48,7 @@ export const AddTagBottomSheet = forwardRef<
 
   const handleCreate = async () => {
     if (!tagName.trim()) {
-      Alert.alert("Error", "Tag name is required");
+      toast.error("Tag name is required");
       return;
     }
 
@@ -57,20 +58,20 @@ export const AddTagBottomSheet = forwardRef<
         (tag) => tag.name.toLowerCase() === tagName.trim().toLowerCase()
       )
     ) {
-      Alert.alert("Error", "Tag with this name already exists");
+      toast.error("Tag with this name already exists");
       return;
     }
 
     try {
       const newTag = await createTag.mutateAsync({ name: tagName.trim() });
-      Alert.alert("Success", "Tag created successfully");
+      toast.success("Tag created");
       setTagName("");
       if (onTagCreated) {
         onTagCreated(newTag.id);
       }
       handleClose();
     } catch (error) {
-      Alert.alert("Error", "Failed to create tag");
+      toast.error("Failed to create tag");
     }
   };
 

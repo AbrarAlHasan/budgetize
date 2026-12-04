@@ -21,7 +21,6 @@ import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -32,6 +31,8 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { confirm } from "@/store/confirm-store";
+import { toast } from "@/store/toast-store";
 
 export default function AddAccountScreen() {
   useMarkInteractive();
@@ -171,7 +172,7 @@ export default function AddAccountScreen() {
 
   const handleSave = async () => {
     if (!name.trim()) {
-      Alert.alert("Error", "Account name is required");
+      toast.error("Account name is required");
       return;
     }
 
@@ -188,7 +189,7 @@ export default function AddAccountScreen() {
           billing_end_date: billingEndDate?.toISOString() || null,
           payment_due_date: paymentDueDate?.toISOString() || null,
         });
-        Alert.alert("Success", "Account updated successfully");
+        toast.success("Account updated");
       } else {
         await createAccount.mutateAsync({
           name: name.trim(),
@@ -200,12 +201,11 @@ export default function AddAccountScreen() {
           billing_end_date: billingEndDate?.toISOString() || null,
           payment_due_date: paymentDueDate?.toISOString() || null,
         });
-        Alert.alert("Success", "Account created successfully");
+        toast.success("Account created");
       }
       router.back();
     } catch (error) {
-      Alert.alert(
-        "Error",
+      toast.error(
         isEditMode ? "Failed to update account" : "Failed to create account"
       );
     }
@@ -214,26 +214,21 @@ export default function AddAccountScreen() {
   const handleDelete = () => {
     if (!isEditMode || !accountId) return;
 
-    Alert.alert(
-      "Delete Account",
-      "Are you sure you want to delete this account?",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: async () => {
-            try {
-              await deleteAccount.mutateAsync(accountId);
-              Alert.alert("Success", "Account deleted successfully");
-              router.back();
-            } catch (error) {
-              Alert.alert("Error", "Failed to delete account");
-            }
-          },
-        },
-      ]
-    );
+    confirm({
+      title: "Delete Account",
+      message: "Are you sure you want to delete this account?",
+      confirmLabel: "Delete",
+      destructive: true,
+      onConfirm: async () => {
+        try {
+          await deleteAccount.mutateAsync(accountId);
+          toast.success("Account deleted");
+          router.back();
+        } catch (error) {
+          toast.error("Failed to delete account");
+        }
+      },
+    });
   };
 
   return (
