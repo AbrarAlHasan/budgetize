@@ -25,6 +25,7 @@ import { ActiveFilterChips } from '@/components/filters/active-filter-chips';
 import { TransactionItem } from '@/components/transaction-item';
 import { TransactionsListSkeleton } from '@/components/skeletons';
 import { router } from 'expo-router';
+import { AccountBalanceStrip } from '@/components/expenses/account-balance-strip';
 import { useAccounts } from '@/hooks/queries/use-accounts';
 import { categoryRepository } from '@/repositories/category.repository';
 import { transactionTagRepository } from '@/repositories/transaction-tag.repository';
@@ -32,9 +33,9 @@ import { tagRepository } from '@/repositories/tag.repository';
 import { useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { useUIStore } from '@/store/ui-store';
+import { ALL_TIME_RANGE } from '@/utils/date-range';
 import { useSettingsStore } from '@/store/settings-store';
 import { getCurrencySymbol } from '@/utils/currencies';
-import { endOfMonth, format, startOfMonth } from 'date-fns';
 import type { Transaction } from '@/db/schema/types';
 
 type DecryptedTransaction = Omit<
@@ -72,10 +73,7 @@ export default function ExpensesScreen() {
 
   React.useEffect(() => {
     if (!filters.startDate || !filters.endDate) {
-      const now = new Date();
-      const start = format(startOfMonth(now), 'yyyy-MM-dd');
-      const end = format(endOfMonth(now), 'yyyy-MM-dd');
-      setDateRangeFilter('expenses', start, end);
+      setDateRangeFilter('expenses', ALL_TIME_RANGE.startDate, ALL_TIME_RANGE.endDate);
     }
   }, [filters.startDate, filters.endDate, setDateRangeFilter]);
 
@@ -289,6 +287,12 @@ export default function ExpensesScreen() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [transactions]);
+
+  const singleAccount = React.useMemo(() => {
+    const ids = filters.accountIds;
+    if (!ids || ids.length !== 1) return undefined;
+    return accounts?.find((a) => a.id === ids[0]);
+  }, [filters.accountIds, accounts]);
 
   const getAccountName = React.useCallback(
     (accountId: number): string => {
@@ -538,6 +542,8 @@ export default function ExpensesScreen() {
             ) : null}
           </>
         )}
+
+        {singleAccount ? <AccountBalanceStrip account={singleAccount} /> : null}
       </View>
 
       <FlatList

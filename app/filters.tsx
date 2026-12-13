@@ -158,15 +158,15 @@ export default function FiltersScreen() {
       const dateStr = format(endDate, "yyyy-MM-dd");
       setDateRangeFilter(filterContext, dateStr, dateStr);
     } else {
-      setDateRangeFilter(filterContext, null, null);
+      setDateRangeFilter(filterContext, ALL_TIME_RANGE.startDate, ALL_TIME_RANGE.endDate);
     }
     router.back();
   };
 
   const handleClear = () => {
     clearFilters(filterContext);
-    setStartDate(null);
-    setEndDate(null);
+    setStartDate(parseISO(ALL_TIME_RANGE.startDate));
+    setEndDate(parseISO(ALL_TIME_RANGE.endDate));
   };
 
   const handleQuickFilter = (

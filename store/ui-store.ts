@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage, type StateStorage } from 'zustand/middleware';
 import { AccountType, TransactionType } from '@/db/schema/types';
 import { persistentStorage } from '@/storage/mmkv';
-import { endOfMonth, format, startOfMonth } from 'date-fns';
+import { ALL_TIME_RANGE } from '@/utils/date-range';
 
 interface FilterState {
   accountId: number | null; // Single account filter (for backward compatibility)
@@ -56,21 +56,7 @@ interface UIStore {
   setSelectedDate: (date: Date | null) => void;
 }
 
-/**
- * Get current month date range as ISO strings
- */
-const getCurrentMonthDates = () => {
-  const now = new Date();
-  const start = startOfMonth(now);
-  const end = endOfMonth(now);
-  return {
-    startDate: format(start, 'yyyy-MM-dd'),
-    endDate: format(end, 'yyyy-MM-dd'),
-  };
-};
-
 const createInitialFilterState = (): FilterState => {
-  const { startDate, endDate } = getCurrentMonthDates();
   return {
     accountId: null,
     accountIds: [],
@@ -78,8 +64,8 @@ const createInitialFilterState = (): FilterState => {
     tagIds: [],
     categoryId: null,
     categoryIds: [],
-    startDate, // Default to current month start
-    endDate, // Default to current month end
+    startDate: ALL_TIME_RANGE.startDate, // Default to all time
+    endDate: ALL_TIME_RANGE.endDate,
     transactionType: null,
     transactionTypes: [],
     accountType: null,
@@ -207,13 +193,8 @@ export const useUIStore = create<UIStore>()(
           }),
         })),
       clearFilters: (context) => {
-        const { startDate, endDate } = getCurrentMonthDates();
         set((state) => ({
-          filters: updateFiltersForContext(state.filters, context, {
-            ...createInitialFilterState(),
-            startDate, // Reset to current month
-            endDate, // Reset to current month
-          }),
+          filters: updateFiltersForContext(state.filters, context, createInitialFilterState()),
         }));
       },
 
@@ -261,8 +242,8 @@ export const useUIStore = create<UIStore>()(
           ? ensureFiltersStructure(persisted.filters)
           : createInitialFilters();
         
-        // Ensure dates are never null - set to current month if null
-        const { startDate: defaultStartDate, endDate: defaultEndDate } = getCurrentMonthDates();
+        // Ensure dates are never null - fall back to all time
+        const { startDate: defaultStartDate, endDate: defaultEndDate } = ALL_TIME_RANGE;
         const normalizedFiltersWithDates: FiltersByContext = {
           dashboard: {
             ...normalizedFilters.dashboard,

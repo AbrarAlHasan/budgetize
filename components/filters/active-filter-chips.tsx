@@ -1,13 +1,13 @@
 import React, { useMemo } from 'react';
 import { View, Text, TouchableOpacity, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { format, startOfMonth, endOfMonth } from 'date-fns';
+import { format } from 'date-fns';
 
 import { useUIStore, type FilterContext } from '@/store/ui-store';
 import { useAccounts } from '@/hooks/queries/use-accounts';
 import { useCategories } from '@/hooks/queries/use-categories';
 import { useTags } from '@/hooks/queries/use-tags';
-import { isAllTime } from '@/utils/date-range';
+import { ALL_TIME_RANGE, isAllTime } from '@/utils/date-range';
 
 interface ActiveFilterChipsProps {
   context: FilterContext;
@@ -115,22 +115,16 @@ export function ActiveFilterChips({ context }: ActiveFilterChipsProps) {
             ? `From ${formatDate(filters.startDate)}`
             : `Until ${formatDate(filters.endDate)}`;
 
-      // Check if the date range is the current month
-      const now = new Date();
-      const currentMonthStart = format(startOfMonth(now), 'yyyy-MM-dd');
-      const currentMonthEnd = format(endOfMonth(now), 'yyyy-MM-dd');
-      const isCurrentMonth = 
-        filters.startDate === currentMonthStart && 
-        filters.endDate === currentMonthEnd;
+      const allTime = isAllTime(filters.startDate, filters.endDate);
 
       items.push({
         key: 'date-range',
         text: `Date: ${label}`,
         onRemove: () => {
-          // Reset to current month (mandatory dates)
-          setDateRangeFilter(context, currentMonthStart, currentMonthEnd);
+          // All time is the default; removing a date range falls back to it
+          setDateRangeFilter(context, ALL_TIME_RANGE.startDate, ALL_TIME_RANGE.endDate);
         },
-        showRemove: !isCurrentMonth, // Hide X icon if it's the current month
+        showRemove: !allTime, // Default state has nothing to remove
       });
     }
 

@@ -1,7 +1,7 @@
 import { DriveMigrationBanner } from "@/components/cloud-backup/drive-migration-banner";
 import { ActiveFilterChips } from "@/components/filters/active-filter-chips";
 import { SpendingVelocity } from "@/components/reports/spending-velocity";
-import { isAllTime } from "@/utils/date-range";
+import { ALL_TIME_RANGE, isAllTime } from "@/utils/date-range";
 import {
   RecentTransactionsSkeleton,
   SummaryCardsSkeleton,
@@ -55,13 +55,10 @@ export default function DashboardScreen() {
 
   const allTime = isAllTime(filters.startDate, filters.endDate);
 
-  // Ensure dates are never null - set to current month if null
+  // Ensure dates are never null - fall back to all time
   React.useEffect(() => {
     if (!filters.startDate || !filters.endDate) {
-      const now = new Date();
-      const start = format(startOfMonth(now), "yyyy-MM-dd");
-      const end = format(endOfMonth(now), "yyyy-MM-dd");
-      setDateRangeFilter("dashboard", start, end);
+      setDateRangeFilter('dashboard', ALL_TIME_RANGE.startDate, ALL_TIME_RANGE.endDate);
     }
   }, [filters.startDate, filters.endDate, setDateRangeFilter]);
 

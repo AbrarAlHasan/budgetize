@@ -18,8 +18,7 @@ export interface AccountSummaryData {
 }
 
 /** All-time totals for one account */
-export function useAccountSummary(accountId: number) {
-  return useQuery({
+export const accountSummaryQuery = (accountId: number) => ({
     // Under 'account-balances' so adding, editing or deleting a transaction refreshes it
     queryKey: ['account-balances', 'summary', accountId],
     queryFn: async (): Promise<AccountSummaryData> => {
@@ -44,7 +43,10 @@ export function useAccountSummary(accountId: number) {
       };
     },
     staleTime: 5 * 60 * 1000,
-  });
+});
+
+export function useAccountSummary(accountId: number) {
+  return useQuery(accountSummaryQuery(accountId));
 }
 
 /** The figures shown for an account, shared by its card and the section below it */

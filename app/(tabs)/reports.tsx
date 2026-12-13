@@ -18,6 +18,8 @@ import {
   useTagReport
 } from '@/hooks/queries/use-reports';
 import { useMarkInteractive } from '@/hooks/use-mark-interactive';
+import { ALL_TIME_RANGE } from '@/utils/date-range';
+import { isAllTime } from '@/utils/date-range';
 import { useSettingsStore } from '@/store/settings-store';
 import { useUIStore } from '@/store/ui-store';
 import { getCurrencySymbol } from '@/utils/currencies';
@@ -48,13 +50,10 @@ export default function ReportsScreen() {
     loadSettings();
   }, []);
 
-  // Ensure dates are never null - set to current month if null
+  // Ensure dates are never null - fall back to all time
   React.useEffect(() => {
     if (!filters.startDate || !filters.endDate) {
-      const now = new Date();
-      const start = format(startOfMonth(now), 'yyyy-MM-dd');
-      const end = format(endOfMonth(now), 'yyyy-MM-dd');
-      setDateRangeFilter('reports', start, end);
+      setDateRangeFilter('reports', ALL_TIME_RANGE.startDate, ALL_TIME_RANGE.endDate);
     }
   }, [filters.startDate, filters.endDate, setDateRangeFilter]);
 
@@ -89,7 +88,9 @@ export default function ReportsScreen() {
 
   const startDateStr = format(startDate, 'yyyy-MM-dd');
   const endDateStr = format(endDate, 'yyyy-MM-dd');
-  const trendStartDateStr = format(subMonths(endDate, 10), 'yyyy-MM-dd');
+  // All time has no meaningful end date, so the trend covers the latest 11 months instead
+  const trendAnchor = isAllTime(filters.startDate, filters.endDate) ? new Date() : endDate;
+  const trendStartDateStr = format(startOfMonth(subMonths(trendAnchor, 10)), 'yyyy-MM-dd');
 
   const hasActiveFilters = 
     (filters.accountIds && filters.accountIds.length > 0) ||
@@ -108,7 +109,7 @@ export default function ReportsScreen() {
   const { data: tagReport, isLoading: tagLoading } = useTagReport(startDateStr, endDateStr, useFilters);
   const { data: accountReport, isLoading: accountLoading } = useAccountReport(startDateStr, endDateStr, useFilters);
   const { data: dailyPatterns, isLoading: dailyLoading, isFetching: dailyFetching } = useDailyPatterns(startDateStr, endDateStr, useFilters);
-  const { data: monthlyTrends, isLoading: monthlyLoading } = useMonthlyTrends(trendStartDateStr, endDateStr, useFilters);
+  const { data: monthlyTrends, isLoading: monthlyLoading } = useMonthlyTrends(trendStartDateStr, format(trendAnchor, 'yyyy-MM-dd'), useFilters);
 
   // Navigate to expenses with specific month date range (for monthly trends bar clicks)
   const navigateToExpensesWithMonth = useCallback((
@@ -162,7 +163,8 @@ export default function ReportsScreen() {
   // Navigate to expenses with filters applied (for category/tag clicks)
   const navigateToExpensesWithFilters = useCallback((
     categoryId?: number,
-    tagId?: number
+    tagId?: number,
+    accountId?: number
   ) => {
     // Set filter context to expenses
     setCurrentFilterContext('expenses');
@@ -173,8 +175,10 @@ export default function ReportsScreen() {
       setDateRangeFilter('expenses', filters.startDate, filters.endDate);
     }
     
-    // Account filters
-    if (filters.accountIds && filters.accountIds.length > 0) {
+    // Account filters (a clicked account overrides the reports account filter)
+    if (accountId !== undefined) {
+      setAccountIdsFilter('expenses', [accountId]);
+    } else if (filters.accountIds && filters.accountIds.length > 0) {
       setAccountIdsFilter('expenses', filters.accountIds);
     } else {
       setAccountIdsFilter('expenses', []);
@@ -660,14 +664,18 @@ export default function ReportsScreen() {
                     {accountReport.map((account) => (
                       <View key={account.accountId} className="pb-4 border-b border-gray-100 dark:border-gray-700 last:border-0 last:pb-0">
                         <View className="flex-row items-center justify-between mb-2">
-                          <View className="flex-1">
+                          <TouchableOpacity
+                            className="flex-1"
+                            activeOpacity={0.6}
+                            onPress={() => navigateToExpensesWithFilters(undefined, undefined, account.accountId)}
+                          >
                             <Text className="text-base font-bold text-gray-900 dark:text-gray-100 mb-1">
                               {account.accountName}
                             </Text>
                             <Text className="text-xs text-gray-500 dark:text-gray-400 capitalize">
                               {account.accountType}
                             </Text>
-                          </View>
+                          </TouchableOpacity>
                           <View className="items-end">
                             <Text className={`
                               text-lg font-bold

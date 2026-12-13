@@ -10,7 +10,7 @@ PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 # A leftover EXPO_TOKEN overrides `eas login`. Always use the CLI session.
 unset EXPO_TOKEN
 
-UPDATE_MESSAGE="enhanced spending velocity calculations"
+UPDATE_MESSAGE="account balance on expenses, all time default date filter, account drill-down from reports"
 
 cd "$PROJECT_ROOT"
 
